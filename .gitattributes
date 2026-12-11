@@ -1,0 +1,2 @@
+# Hashes in arms/*.manifest.json and evidence files cover exact bytes: never convert line endings.
+* -text
