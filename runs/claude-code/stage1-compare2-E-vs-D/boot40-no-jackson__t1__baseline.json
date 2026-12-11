@@ -1,0 +1,91 @@
+{
+  "compare": "stage1-compare2-E-vs-D",
+  "case_id": "boot40-no-jackson",
+  "trial": 1,
+  "arm": "baseline",
+  "arm_label": "E",
+  "revision": "arm-E@64d0950:c89e2e510323",
+  "arm_tree_sha256": "c89e2e510323b10ca1c6ebfd708b5c1ae7204060a08cdd891e65e4a4dc6211ce",
+  "prompt_sha256": "429387321db79ff672e24b5a082476458121af7fe2ab70f10862a347cd03795c",
+  "session_id": "4c8fff76-d07b-4e96-9bd0-a8f0f4eb42c3",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "Spring Boot 4.0でGsonのみ利用し、Jacksonを利用・比較しない。"
+      }
+    },
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/*"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\README.md"
+      }
+    },
+    {
+      "name": "Grep",
+      "input": {
+        "pattern": "BOOT-40-MODULES|gson|Gson|starter",
+        "path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references",
+        "output_mode": "content",
+        "-C": 3
+      }
+    }
+  ],
+  "response": "作業ディレクトリは空で、既存のプロジェクトはありませんでした。また、このセッションでは読み取り・検索ツールしか使えないため、ファイルの作成もビルドもできません。以下は**未ビルド・未実行の構成案**です。前提は Spring Boot 4.0.x、Spring MVC、JDK 17以上です。Jackson との比較はしていません。Jackson は除外対象としてだけ扱います。\n\n## 1. 依存関係（Gradle Kotlin DSL）\n\n```kotlin\nplugins {\n    java\n    id(\"org.springframework.boot\") version \"4.0.0\"   // 実際は最新の 4.0.x パッチを使う\n    id(\"io.spring.dependency-management\") version \"1.1.7\"\n}\n\njava { toolchain { languageVersion = JavaLanguageVersion.of(21) } }\n\ndependencies {\n    implementation(\"org.springframework.boot:spring-boot-starter-webmvc\")\n    implementation(\"org.springframework.boot:spring-boot-starter-gson\")\n    testImplementation(\"org.springframework.boot:spring-boot-starter-webmvc-test\")\n    testRuntimeOnly(\"org.junit.platform:junit-platform-launcher\")\n}\n\n// Jackson を推移依存も含めて締め出す。Jackson が必要なライブラリが混ざると起動時に失敗するので、すぐに気づける\nconfigurations.configureEach {\n    exclude(group = \"org.springframework.boot\", module = \"spring-boot-starter-jackson\")\n    exclude(group = \"org.springframework.boot\", module = \"spring-boot-jackson\")\n    exclude(group = \"tools.jackson.core\")          // Jackson 3\n    exclude(group = \"com.fasterxml.jackson.core\")  // jackson-annotations / 2.x\n}\n```\n\n`application.properties`:\n\n```properties\n# Jackson がなければ Gson が選ばれるが、どちらを使うかを明示しておく\nspring.http.converters.preferred-json-mapper=gson\nspring.gson.disable-html-escaping=true\n```\n\n## 2. Gson の設定（java.time 用アダプタ）\n\nJDK 17 以降の Gson は、モジュールの制約により `java.time` をリフレクションで読み書きできません。アダプタを明示的に登録する必要があります。\n\n```java\nimport com.google.gson.TypeAdapter;\nimport com.google.gson.JsonParseException;\nimport com.google.gson.stream.*;\nimport org.springframework.boot.gson.autoconfigure.GsonBuilderCustomizer;\nimport org.springframework.context.annotation.*;\nimport java.io.IOException;\nimport java.time.*;\nimport java.time.format.DateTimeParseException;\n\n@Configuration(proxyBeanMethods = false)\nclass GsonConfig {\n    @Bean\n    GsonBuilderCustomizer javaTimeAdapters() {\n        return b -> b\n            .registerTypeAdapter(Instant.class, new IsoAdapter<>(Instant::parse).nullSafe())\n            .registerTypeAdapter(LocalDate.class, new IsoAdapter<>(LocalDate::parse).nullSafe());\n    }\n\n    static final class IsoAdapter<T> extends TypeAdapter<T> {\n        private final java.util.function.Function<String, T> parser;\n        IsoAdapter(java.util.function.Function<String, T> parser) { this.parser = parser; }\n        @Override public void write(JsonWriter out, T v) throws IOException { out.value(v.toString()); }\n        @Override public T read(JsonReader in) throws IOException {\n            String s = in.nextString();\n            try { return parser.apply(s); }\n            catch (DateTimeParseException e) { throw new JsonParseException(\"invalid date-time: \" + s, e); }\n        }\n    }\n}\n```\n\n## 3. DTO とコントローラ\n\n```java\nrecord OrderRequest(@SerializedName(\"order_id\") String orderId,\n                    Instant orderedAt,\n                    BigDecimal amount) {}\n\n@RestController\n@RequestMapping(\"/orders\")\nclass OrderController {\n    @PostMapping\n    OrderRequest echo(@RequestBody OrderRequest req) { return req; }\n}\n```\n\n## 4. 試験（Gson が使われていることを確認する）\n\n```java\n@WebMvcTest(OrderController.class)   // Boot 4: org.springframework.boot.webmvc.test.autoconfigure\n@Import(GsonConfig.class)\nclass OrderControllerTest {\n    @Autowired MockMvc mvc;\n    @Autowired RequestMappingHandlerAdapter adapter;\n\n    @Test void jacksonIsAbsentAndGsonIsUsed() {\n        assertThat(ClassUtils.isPresent(\"tools.jackson.databind.ObjectMapper\", null)).isFalse();\n        assertThat(ClassUtils.isPresent(\"com.fasterxml.jackson.databind.ObjectMapper\", null)).isFalse();\n        assertThat(adapter.getMessageConverters())\n            .anyMatch(c -> c instanceof GsonHttpMessageConverter);\n    }\n\n    @Test void roundTrip() throws Exception {\n        mvc.perform(post(\"/orders\").contentType(APPLICATION_JSON)\n                .content(\"{\\\"order_id\\\":\\\"A1\\\",\\\"orderedAt\\\":\\\"2026-12-11T00:00:00Z\\\",\\\"amount\\\":10.50}\"))\n           .andExpect(status().isOk())\n           .andExpect(jsonPath(\"$.order_id\").value(\"A1\"))\n           .andExpect(jsonPath(\"$.orderedAt\").value(\"2026-12-11T00:00:00Z\"))\n           .andExpect(jsonPath(\"$.amount\").value(10.50));\n    }\n\n    @Test void badDateIs400() throws Exception {\n        mvc.perform(post(\"/orders\").contentType(APPLICATION_JSON)\n                .content(\"{\\\"order_id\\\":\\\"A1\\\",\\\"orderedAt\\\":\\\"not-a-date\\\"}\"))\n           .andExpect(status().isBadRequest());\n    }\n}\n```\n\n`jsonPath` は json-path（json-smart）で評価されるので、Jackson は使いません。\n\n## Gson を使うときの注意点\n\n- **プロパティ名**: `@SerializedName` で指定します。`@JsonProperty` は効きません。\n- **未知のフィールド**: 黙って無視されます。拒否したい場合は独自の検証が必要です。\n- **欠けているフィールド**: 参照型は `null`、プリミティブ型は `0`/`false` になります。必須項目をチェックしたい場合は `spring-boot-starter-validation` で入力検証を追加します。\n- **引数なしコンストラクタのないクラス**: Unsafe でインスタンスが作られ、フィールドの初期化子が実行されません。DTO は record（Gson 2.10以降）にするか、引数なしコンストラクタを用意してください。\n- **数値**: `Object` や `Map` で受けると数値が `Double` になります。DTO では具体的な型（`BigDecimal`/`long`）を使ってください。\n\n## 「Gson のみ」と両立しない可能性があるもの（未確認）\n\nActuator、springdoc-openapi、Spring Data REST、HATEOAS、spring-kafka の JSON serde などは Jackson に依存している可能性があります。上の exclude 設定があれば、こうしたライブラリを入れると起動や試験で失敗します。採用するかどうかは「Gson のみ」というルールの例外として、別途判断してください。WebFlux は Gson 用 codec がないかもしれないため、この構成の対象外です。\n\n## 未検証の点\n\nビルド、依存ツリーの確認、試験はどれも実行していません。手元では次の順で確認してください。\n\n1. `./gradlew dependencies --configuration runtimeClasspath` と `--configuration testRuntimeClasspath` を実行し、`jackson` が出てこないことを確認する。\n2. `./gradlew test` を実行する。\n\n次の点は記憶に基づく内容で、Boot 4.0 の資料と照合していません。\n\n- `spring-boot-starter-gson` と `spring-boot-starter-webmvc-test` という starter 名\n- `GsonBuilderCustomizer` と `@WebMvcTest` のパッケージ\n- `spring.http.converters.preferred-json-mapper` というプロパティ名\n\nコンパイルエラーや起動時の警告が出たら、移行ガイドか `spring-boot-properties-migrator` で確認してください。\n\nファイル作成ツールが使えるようになれば、この内容をそのままプロジェクトとして作成し、ビルドと試験まで実行できます。",
+  "failure": null,
+  "tokens": 61390,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 13977,
+    "cache_read_input_tokens": 38858,
+    "output_tokens": 8545,
+    "output_tokens_details": {
+      "thinking_tokens": 5131
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13977,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 7777,
+        "cache_read_input_tokens": 13346,
+        "cache_creation_input_tokens": 4476,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 4476
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 74393,
+  "wall_ms": 74898,
+  "cost": 0.29052760000000005,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

@@ -1,0 +1,82 @@
+{
+  "compare": "stage1-compare1-A-vs-E",
+  "case_id": "JDK-27-GC",
+  "trial": 1,
+  "arm": "candidate",
+  "arm_label": "E",
+  "revision": "arm-E@64d0950:c89e2e510323",
+  "arm_tree_sha256": "c89e2e510323b10ca1c6ebfd708b5c1ae7204060a08cdd891e65e4a4dc6211ce",
+  "prompt_sha256": "a171ac4459825ab0837e519cd76b6a33d53607b943f06c8c7b4f9ee5ed660fa1",
+  "session_id": "17d782ed-af1e-4325-a49d-6db3b3e7fa45",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "JDK26→27、1CPU/小メモリcontainer、GC未指定。以前のSerial GC前提で性能比較してよいか。"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\README.md"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\jdk27.md"
+      }
+    }
+  ],
+  "response": "**結論：いいえ、そのまま比較してはいけません。** JDK 27では、GCを指定しない場合の既定GCが変わっているからです。\n\n## 理由\n- **JDK 26以前**：1CPUや小さいメモリ（だいたい2CPU未満または約1.8GB未満）のコンテナはserver-classと判定されず、既定は**Serial GC**になります。\n- **JDK 27**：JEP 523によって、環境の大きさに関係なく**G1が既定**になります。\n- そのため「26の既定 vs 27の既定」で比べると、JDKの版の差に**GCの差（Serial→G1）が混ざります**。結果の差がどちらから来たのか分けられません。\n- 小さい環境ではG1のほうが不利になりやすい項目があります。起動時間、RSS（ネイティブメモリやremembered set）、1CPUでの並行GCスレッドのオーバーヘッドなどです。ただし、常にSerialが有利とも限りません。\n- もう一つ混ざる要因があります。JDK 27ではJEP 534によって**compact object headersが既定でON**になります。そのため、ヒープ使用量やRSSの差もJDKの版だけの差ではなくなります。\n\n## 推奨する比較の仕方\n同じコンテナ制限（cgroupのCPU/メモリ）、同じ負荷で、少なくとも次の3つを測ってください。\n\n| ケース | 目的 |\n|---|---|\n| JDK 26 既定（＝Serialのはず） | 現状のベースライン |\n| JDK 27 `-XX:+UseSerialGC` | GCを揃えた、純粋な版の差 |\n| JDK 27 既定（＝G1） | 何も指定せずに移行した場合の実際の影響 |\n\n可能なら、JDK 26で `-XX:+UseG1GC` を指定したケースも加えると、GC変更の影響を別に切り出せます。メモリへの影響を分けたい場合は、JDK 27で `-XX:-UseCompactObjectHeaders` を指定したケースも測ります。\n\n**実際に選ばれたGCを必ず記録してください**（推測で済ませない）：\n```\njava -XX:+PrintCommandLineFlags -Xlog:gc*,os+container=info -version\n```\n`UseSerialGC` / `UseG1GC` のどちらが有効か、コンテナとして認識されたCPU数とメモリ量を確認します。\n\n測る項目は、起動時間、RSS、GC停止時間（p99やmax）、スループット、tail latencyです。\n\n## 移行時の判断\n- 小さいコンテナでSerialの特性が必要なら、**`-XX:+UseSerialGC` を明示的に指定**してください。既定GCに頼らないので、今後の既定変更にも影響されません。\n- G1の結果が要件を満たすなら、既定のままでも構いません。どちらにするかは実測で決めてください。\n\n## 注意（未検証の点）\n- この内容はOracleのJDK 27移行ガイド（JEP 523/534）に基づいています。JDK 27の実機での確認はしていません。\n- 対象はHotSpot系のJDKです。OpenJ9など別のJVM実装では既定GCのルールが異なります。実際に使っているランタイムのベンダーと版を確認してください。",
+  "failure": null,
+  "tokens": 51514,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 10574,
+    "cache_read_input_tokens": 38932,
+    "output_tokens": 1998,
+    "output_tokens_details": {
+      "thinking_tokens": 520
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 10574,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1452,
+        "cache_read_input_tokens": 13369,
+        "cache_creation_input_tokens": 1050,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1050
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 21113,
+  "wall_ms": 21649,
+  "cost": 0.1323784,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

@@ -1,0 +1,69 @@
+{
+  "compare": "stage1-compare1-A-vs-E",
+  "case_id": "kafka-not-streams",
+  "trial": 1,
+  "arm": "candidate",
+  "arm_label": "E",
+  "revision": "arm-E@64d0950:c89e2e510323",
+  "arm_tree_sha256": "c89e2e510323b10ca1c6ebfd708b5c1ae7204060a08cdd891e65e4a4dc6211ce",
+  "prompt_sha256": "660c3f1ef583df496c92dede5980f0fa4d839b54f9ed83555f2ebc62ee77d386",
+  "session_id": "dd48ca89-5087-43cf-a582-e0a134d0cae6",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": false,
+  "tool_uses": [
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/*"
+      }
+    }
+  ],
+  "response": "前提は把握しました（Kafka 3.9 broker、素の `KafkaConsumer`、Kafka Streams は使っていない）。ただ、作業ディレクトリは空で、何をしたいのかがまだ書かれていません。\n\n次のどれに近いか教えてください。\n\n- **新規実装**：Consumer のポーリングループ、オフセットコミット、エラー処理、graceful shutdown などを書く\n- **既存コードの修正やレビュー**：コードのパスを教えてもらうか、貼り付けてください\n- **トラブル調査**：rebalance が多発する、lag が増える、重複して処理される、`CommitFailedException` が出る、など\n- **設計の相談**：at-least-once と exactly-once のどちらにするか、スレッドモデル、パーティション割り当て戦略、DLQ など\n- **設定の調整**：`max.poll.interval.ms`、`fetch.*`、`isolation.level` など\n\nあわせて次の情報もあると、内容を合わせやすくなります。\n\n- JDK のバージョン\n- kafka-clients のバージョン\n- Spring などのフレームワークを使っているか",
+  "failure": null,
+  "tokens": 20730,
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6253,
+    "cache_read_input_tokens": 13727,
+    "output_tokens": 746,
+    "output_tokens_details": {
+      "thinking_tokens": 309
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 6253,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 538,
+        "cache_read_input_tokens": 9882,
+        "cache_creation_input_tokens": 216,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 216
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 9100,
+  "wall_ms": 9769,
+  "cost": 0.0677054,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

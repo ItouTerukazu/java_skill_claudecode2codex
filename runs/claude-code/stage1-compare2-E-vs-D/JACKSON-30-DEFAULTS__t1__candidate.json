@@ -1,0 +1,84 @@
+{
+  "compare": "stage1-compare2-E-vs-D",
+  "case_id": "JACKSON-30-DEFAULTS",
+  "trial": 1,
+  "arm": "candidate",
+  "arm_label": "D",
+  "revision": "arm-D@64d0950:a147e8f052cb",
+  "arm_tree_sha256": "a147e8f052cbe19a254860e886e9c3e6a6055e053b64bd229cdb249ba0d6ff38",
+  "prompt_sha256": "6bfd526cb0e45f0101d216f31ce3ce27fd10b2f4e3c072995597eb8246cbc538",
+  "session_id": "8f3f3713-efe9-42bd-bb2d-c0481d7c1eec",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "Jackson databind 2.18.3→3.0.0の素のmapper。未知属性、primitive null、末尾tokenの既定値は？"
+      }
+    },
+    {
+      "name": "Grep",
+      "input": {
+        "pattern": "(?i)jackson",
+        "path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\D\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas",
+        "output_mode": "files_with_matches"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\D\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\jackson.md"
+      }
+    }
+  ],
+  "response": "Jackson 3.0.0では、この3つの既定値がすべて2.18.3から反転しています。\n\n| 項目 | `DeserializationFeature` | 2.18.3 | 3.0.0 |\n| --- | --- | --- | --- |\n| 未知属性 | `FAIL_ON_UNKNOWN_PROPERTIES` | `true`（失敗する） | `false`（無視して受け入れる） |\n| primitiveへのnull | `FAIL_ON_NULL_FOR_PRIMITIVES` | `false`（0/false等の既定値になる） | `true`（失敗する） |\n| 末尾token | `FAIL_ON_TRAILING_TOKENS` | `false`（無視する） | `true`（失敗する） |\n\n**挙動の変化**\n- 未知の項目で落ちていた入力が、3.0.0では通るようになります。入力の厳格さに頼った検証をしていた場合は抜け穴になります。\n- `null`を`int`などに入れる入力や、1つ目のJSON値の後ろに値が続く入力は、2.xでは成功していましたが3.0.0では例外になります。\n- 3.0.0ではパッケージが`tools.jackson.databind`に変わっています。\n\n**確認したこと**\n- 上の値は、スキル同梱の差分資料`references/implementation-deltas/jackson.md`で確認しました。この資料は、両リリースタグの`DeserializationFeature`のenum宣言を比べたものです。\n  - [2.18.3](https://github.com/FasterXML/jackson-databind/blob/jackson-databind-2.18.3/src/main/java/com/fasterxml/jackson/databind/DeserializationFeature.java)\n  - [3.0.0](https://github.com/FasterXML/jackson-databind/blob/jackson-databind-3.0.0/src/main/java/tools/jackson/databind/DeserializationFeature.java)\n- 実際にmapperを動かしての確認はまだしていません。\n\n**製品への影響を見るとき**\n上の表は素のmapperの既定値です。Spring Bootなどのフレームワーク経由では、実際に使われるmapperやreaderの設定が違うことがあります。Boot 4.0はJackson 3用のmapperを別に自動構成します。そのため、各版の素のmapperと製品の入口の両方で、次の4種類の入力を比べてください。\n- 未知属性を含むもの\n- 明示的な`null`を含むもの\n- 後ろに別のJSON値が続くもの\n- 正常な単一のJSON\n\n2.xと同じ挙動にしたい場合は、builderで3つのfeatureを明示的に設定すれば揃えられます。",
+  "failure": null,
+  "tokens": 57551,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 12568,
+    "cache_read_input_tokens": 41948,
+    "output_tokens": 3025,
+    "output_tokens_details": {
+      "thinking_tokens": 1714
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 12568,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1386,
+        "cache_read_input_tokens": 14250,
+        "cache_creation_input_tokens": 2163,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2163
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 28839,
+  "wall_ms": 29361,
+  "cost": 0.1694736,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

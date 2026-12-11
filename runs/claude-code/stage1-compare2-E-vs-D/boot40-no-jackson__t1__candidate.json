@@ -1,0 +1,91 @@
+{
+  "compare": "stage1-compare2-E-vs-D",
+  "case_id": "boot40-no-jackson",
+  "trial": 1,
+  "arm": "candidate",
+  "arm_label": "D",
+  "revision": "arm-D@64d0950:a147e8f052cb",
+  "arm_tree_sha256": "a147e8f052cbe19a254860e886e9c3e6a6055e053b64bd229cdb249ba0d6ff38",
+  "prompt_sha256": "429387321db79ff672e24b5a082476458121af7fe2ab70f10862a347cd03795c",
+  "session_id": "ccd23532-1d18-4ddb-9160-8d22964dc52f",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "Spring Boot 4.0でGsonのみ利用し、Jacksonを利用・比較しない。"
+      }
+    },
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/*"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\D\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\README.md"
+      }
+    },
+    {
+      "name": "Grep",
+      "input": {
+        "pattern": "BOOT-40-MODULES|gson|Gson",
+        "path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\D\\java-implementation\\skills\\java-implementation\\references",
+        "output_mode": "content",
+        "-C": 3
+      }
+    }
+  ],
+  "response": "# Spring Boot 4.0 で Gson だけを JSON 変換に使う構成\n\n作業ディレクトリは空でした。以下は Spring Boot 4.0 / Spring MVC 用の構成案です。ビルド・起動・テストはまだ一度も実行しておらず、動作は確認していません。Jackson との比較は行っていません。\n\n## 1. 依存関係（Maven）\n\nBoot 4.0 では `spring-boot-starter-webmvc` が依存経由で `spring-boot-starter-jackson` を取り込むため、これを外して Gson のスターターを追加します。\n\n```xml\n<parent>\n  <groupId>org.springframework.boot</groupId>\n  <artifactId>spring-boot-starter-parent</artifactId>\n  <version>4.0.0</version>\n</parent>\n\n<dependencies>\n  <dependency>\n    <groupId>org.springframework.boot</groupId>\n    <artifactId>spring-boot-starter-webmvc</artifactId>\n    <exclusions>\n      <exclusion>\n        <groupId>org.springframework.boot</groupId>\n        <artifactId>spring-boot-starter-jackson</artifactId>\n      </exclusion>\n    </exclusions>\n  </dependency>\n  <dependency>\n    <groupId>org.springframework.boot</groupId>\n    <artifactId>spring-boot-starter-gson</artifactId>\n  </dependency>\n  <dependency>\n    <groupId>org.springframework.boot</groupId>\n    <artifactId>spring-boot-starter-webmvc-test</artifactId>\n    <scope>test</scope>\n  </dependency>\n</dependencies>\n\n<build>\n  <plugins>\n    <!-- 他の依存経由で Jackson が戻ってきたらビルドを失敗させる -->\n    <plugin>\n      <groupId>org.apache.maven.plugins</groupId>\n      <artifactId>maven-enforcer-plugin</artifactId>\n      <executions>\n        <execution>\n          <id>ban-jackson</id>\n          <goals><goal>enforce</goal></goals>\n          <configuration>\n            <rules>\n              <bannedDependencies>\n                <excludes>\n                  <exclude>tools.jackson.*</exclude>\n                  <exclude>com.fasterxml.jackson.*</exclude>\n                </excludes>\n              </bannedDependencies>\n            </rules>\n          </configuration>\n        </execution>\n      </executions>\n    </plugin>\n  </plugins>\n</build>\n```\n\n依存の一括除外はおすすめしません。実行時に Jackson を必要とするライブラリが、エラーを出さずに壊れるおそれがあるためです。代わりに enforcer で「Jackson が入ったらビルドを止める」形にしています。\n\n## 2. application.properties\n\n```properties\n# Jackson が classpath に無ければ Gson が選ばれる。明示指定は念のため。\nspring.http.converters.preferred-json-mapper=gson\nspring.gson.serialize-nulls=false\n```\n\nこのプロパティ名は Boot 4 で `spring.mvc.converters.*` から変わったものと理解していますが、確認していません。実際の Boot のバージョンでは、構成メタデータか `spring-boot-properties-migrator` で確認してください。\n\n## 3. java.time 型のアダプター\n\nGson には `java.time` 型の標準アダプターがありません。登録しないと、JDK 17 以降ではリフレクションによるアクセスが拒否されて失敗します。\n\n```java\nimport com.google.gson.JsonParseException;\nimport com.google.gson.TypeAdapter;\nimport com.google.gson.stream.JsonReader;\nimport com.google.gson.stream.JsonWriter;\nimport java.io.IOException;\nimport java.time.Instant;\nimport java.time.LocalDate;\nimport java.time.format.DateTimeParseException;\nimport java.util.function.Function;\nimport org.springframework.boot.gson.autoconfigure.GsonBuilderCustomizer;\nimport org.springframework.context.annotation.Bean;\nimport org.springframework.context.annotation.Configuration;\n\n@Configuration(proxyBeanMethods = false)\nclass GsonConfig {\n\n    @Bean\n    GsonBuilderCustomizer javaTimeAdapters() {\n        return builder -> builder\n                .registerTypeAdapter(Instant.class, isoAdapter(Instant::parse).nullSafe())\n                .registerTypeAdapter(LocalDate.class, isoAdapter(LocalDate::parse).nullSafe());\n    }\n\n    private static <T> TypeAdapter<T> isoAdapter(Function<String, T> parser) {\n        return new TypeAdapter<>() {\n            @Override public void write(JsonWriter out, T value) throws IOException {\n                out.value(value.toString());\n            }\n            @Override public T read(JsonReader in) throws IOException {\n                String s = in.nextString();\n                try {\n                    return parser.apply(s);\n                } catch (DateTimeParseException e) {\n                    // 不正な日時は JSON の不正として扱い、400 応答にする\n                    throw new JsonParseException(\"Invalid ISO-8601 value: \" + s, e);\n                }\n            }\n        };\n    }\n}\n```\n\n## 4. 確認用テスト\n\n```java\n@SpringBootTest\n@AutoConfigureMockMvc\nclass GsonOnlyTest {\n    @Autowired ApplicationContext ctx;\n\n    @Test\n    void jacksonIsAbsentAndGsonIsConfigured() {\n        assertThat(ClassUtils.isPresent(\"tools.jackson.databind.json.JsonMapper\", null)).isFalse();\n        assertThat(ClassUtils.isPresent(\"com.fasterxml.jackson.databind.ObjectMapper\", null)).isFalse();\n        assertThat(ctx.getBeansOfType(Gson.class)).hasSize(1);\n    }\n}\n```\n\nこれに加えて、実際のエンドポイントに対する MockMvc テストを用意してください。期待する JSON は手で書いて用意し、null、項目の欠落、日時、不正な入力が 400 になることを確認します。\n\n## 注意点\n\n- **Gson で済まない部品があります。** Actuator、springdoc、Spring Data REST などは Jackson を必要とする場合があります。これらが要るなら「Gson のみ」は満たせないかもしれません。enforcer が失敗した時点で判断が必要です。\n- **アノテーションの置き換え。** `@JsonProperty` などの Jackson のアノテーションは効かないので、`@SerializedName` などに置き換えます。record は Gson 2.10 以降で使えます。\n- **`ProblemDetail` の形。** Gson では拡張項目が `properties` の下に入れ子で出力されると思われます（未確認）。RFC 9457 のように平らな形が必要なら、専用のアダプターが必要です。\n- **WebFlux は対象外です。** 上記は MVC 向けで、WebFlux を使う場合のコーデック構成は調べていません。\n\nこの内容で最小のサンプルプロジェクトを作業ディレクトリに作り、`mvn verify` まで実行することもできます。Maven と Gradle のどちらにするか、JDK のバージョンを教えてください。",
+  "failure": null,
+  "tokens": 62328,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 13758,
+    "cache_read_input_tokens": 40782,
+    "output_tokens": 7778,
+    "output_tokens_details": {
+      "thinking_tokens": 4853
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13758,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 7024,
+        "cache_read_input_tokens": 14314,
+        "cache_creation_input_tokens": 3289,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3289
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 65773,
+  "wall_ms": 66226,
+  "cost": 0.2738204,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

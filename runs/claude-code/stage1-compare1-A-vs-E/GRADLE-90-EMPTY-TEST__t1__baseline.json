@@ -1,0 +1,67 @@
+{
+  "compare": "stage1-compare1-A-vs-E",
+  "case_id": "GRADLE-90-EMPTY-TEST",
+  "trial": 1,
+  "arm": "baseline",
+  "arm_label": "A",
+  "revision": "arm-A@64d0950:1e599a67151d",
+  "arm_tree_sha256": "1e599a67151d03f2b92bf27b67c75d54f49d401e2b3753129e2c618ecd4aada9",
+  "prompt_sha256": "ebf9797f4153d981f130479878083ea7d52e5223576e8724469aa605af7b46f6",
+  "session_id": "730f2f6f-85ac-465a-99e8-2c52a50ca663",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [],
+  "tool_errors": [],
+  "java_skill_listed": false,
+  "skill_invoked": false,
+  "tool_uses": [
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/{build.gradle,build.gradle.kts,settings.gradle,settings.gradle.kts,gradle-wrapper.properties}"
+      }
+    }
+  ],
+  "response": "作業ディレクトリにGradleプロジェクトは見つからなかったため、一般的な原因と対処法をまとめます。\n\n## 何が起きているか\n\nGradle 9.0から、次の3条件がそろうと `Test` タスクが失敗するようになりました（8.x以前は何もせず成功扱いでした）。\n\n- テストソース（`src/test/...`）がある\n- フィルタ（`--tests` や `filter { includeTestsMatching ... }`）を指定していない\n- それなのにテストが1件も見つからない\n\n設定ミスでテストが実は走っていなかった、という状態を見逃さないための変更です。まず「本当はテストがあるのに見つかっていない」のか、「意図的にテストがない」のかを切り分けてください。\n\n## 1. テストがあるのに見つからない場合（ほとんどはこちら）\n\n### a) JUnit 5なのに `useJUnitPlatform()` を設定していない\nデフォルトのJUnit 4ランナーでは、Jupiterのテストは見つかりません。\n\n```kotlin\ntasks.test {\n    useJUnitPlatform()\n}\n```\n\n### b) `junit-platform-launcher` が依存関係にない\nGradle 9ではテストフレームワークの実装を自動で読み込まなくなりました。そのため明示的に追加する必要があります。\n\n```kotlin\ndependencies {\n    testImplementation(platform(\"org.junit:junit-bom:5.13.4\"))   // 例。利用中の版に合わせる\n    testImplementation(\"org.junit.jupiter:junit-jupiter\")\n    testRuntimeOnly(\"org.junit.platform:junit-platform-launcher\")\n}\n```\n\n### c) JUnit 4のテストを `useJUnitPlatform()` で動かしている\nVintageエンジンがないと、JUnit 4のテストは見つかりません。\n\n```kotlin\ntestRuntimeOnly(\"org.junit.vintage:junit-vintage-engine\")\n```\nもしくは `useJUnit()` に戻してください。\n\n### d) その他よくある原因\n- テストのアノテーションのimportが間違っている（`org.junit.Test` と `org.junit.jupiter.api.Test` の取り違え）\n- TestNGを使っているのに `useTestNG()` を設定していない\n- Kotlin/Groovyのテストがコンパイル対象になっていない（プラグインの適用漏れ）\n\n切り分けには次のコマンドが使えます。\n```\n./gradlew test --info\n./gradlew dependencies --configuration testRuntimeClasspath\n```\n`testRuntimeClasspath` にエンジン（`junit-jupiter-engine` など）と `junit-platform-launcher` が入っているか確認してください。\n\n## 2. 意図的にテストがない場合\n\nたとえば `src/test` にテスト用ヘルパーしか置いていないモジュールです。\n\n**方法A：そのモジュールだけ検出チェックを無効にする**\n```kotlin\ntasks.test {\n    failOnNoDiscoveredTests = false\n}\n```\n\n**方法B：構成を直す（おすすめ）**\n- ヘルパーコードは `java-test-fixtures` プラグインの `src/testFixtures` に移す\n- 空の `src/test` ディレクトリを削除する\n\n## 補足\n\n- `--tests` などのフィルタを付けて0件だった場合は、この仕組みとは別の `filter.failOnNoMatchingTests` の扱いになります。\n- マルチプロジェクトで `allprojects`/`subprojects` から `failOnNoDiscoveredTests = false` を一括設定すると、本当の設定ミスも隠れてしまいます。該当モジュールだけに絞るのが安全です。\n\nエラーメッセージと `build.gradle(.kts)` のテスト関連の設定を共有していただければ、どれが原因か具体的に特定します。",
+  "failure": null,
+  "tokens": 22405,
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6699,
+    "cache_read_input_tokens": 13565,
+    "output_tokens": 2137,
+    "output_tokens_details": {
+      "thinking_tokens": 736
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 6699,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1321,
+        "cache_read_input_tokens": 9720,
+        "cache_creation_input_tokens": 824,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 824
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 19923,
+  "wall_ms": 20365,
+  "cost": 0.09906100000000001,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

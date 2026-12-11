@@ -1,0 +1,67 @@
+{
+  "compare": "stage1-compare1-A-vs-E",
+  "case_id": "kafka-not-streams",
+  "trial": 1,
+  "arm": "baseline",
+  "arm_label": "A",
+  "revision": "arm-A@64d0950:1e599a67151d",
+  "arm_tree_sha256": "1e599a67151d03f2b92bf27b67c75d54f49d401e2b3753129e2c618ecd4aada9",
+  "prompt_sha256": "660c3f1ef583df496c92dede5980f0fa4d839b54f9ed83555f2ebc62ee77d386",
+  "session_id": "16a91c4e-b45b-4074-a6a7-9b0ea4e57a52",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [],
+  "tool_errors": [],
+  "java_skill_listed": false,
+  "skill_invoked": false,
+  "tool_uses": [
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/*"
+      }
+    }
+  ],
+  "response": "「Kafka 3.9 broker、素のKafkaConsumer、Streams未使用」という前提は把握しました。ただ、この会話にはこれより前のやり取りがありません。作業ディレクトリも空なので、何についての質問かがまだ分かりません。\n\n聞きたいことを教えてください。たとえば次のようなものがあれば、すぐ答えます。\n\n- **リバランス**：頻発する、時間がかかる、`max.poll.interval.ms` 超過など。3.9では新しいコンシューマーグループプロトコル（KIP-848、`group.protocol=consumer`）がまだ正式版ではなく、4.0で正式版になっています。\n- **オフセット管理**：コミットの方式（同期・非同期・手動）、重複処理やメッセージ欠落の防止、exactly-once に近づける方法など。\n- **性能**：スループットやレイテンシの調整、ラグの調査など。\n- **エラー**：具体的な例外やログがあれば、そのまま貼ってください。\n- **設計**：パーティション数、コンシューマー数、スレッドモデルなど。\n\n関係するコード、設定、ログがあれば一緒に貼ってもらうと、具体的に答えられます。",
+  "failure": null,
+  "tokens": 20316,
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6033,
+    "cache_read_input_tokens": 13549,
+    "output_tokens": 730,
+    "output_tokens_details": {
+      "thinking_tokens": 264
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 6033,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 564,
+        "cache_read_input_tokens": 9704,
+        "cache_creation_input_tokens": 174,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 174
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 8323,
+  "wall_ms": 9041,
+  "cost": 0.0655898,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

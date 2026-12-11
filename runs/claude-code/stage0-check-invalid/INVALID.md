@@ -1,0 +1,1 @@
+Invalid launch check (2026-12-11): the skill was invoked, but every Read of the skill reference files was refused (plugin directory outside the working directory), and built-in plugins differed between the two runs. Fixed in tools/run-answers.mjs with --add-dir and --settings enabledPlugins=false. Kept as a record; not used in any result.

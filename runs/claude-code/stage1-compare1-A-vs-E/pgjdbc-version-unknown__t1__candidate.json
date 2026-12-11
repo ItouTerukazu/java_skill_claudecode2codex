@@ -1,0 +1,96 @@
+{
+  "compare": "stage1-compare1-A-vs-E",
+  "case_id": "pgjdbc-version-unknown",
+  "trial": 1,
+  "arm": "candidate",
+  "arm_label": "E",
+  "revision": "arm-E@64d0950:c89e2e510323",
+  "arm_tree_sha256": "c89e2e510323b10ca1c6ebfd708b5c1ae7204060a08cdd891e65e4a4dc6211ce",
+  "prompt_sha256": "ab4e6e8d02dedc14efee41771041b5517f9714efc234cee409ca47e88b059cbf",
+  "session_id": "c18e8d4e-315a-4683-a49c-4d1699816b24",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "JDBC stream書込があるがPostgreSQLかどうかもdriver版も不明。"
+      }
+    },
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/*"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\README.md"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\domain-jdbc.md"
+      }
+    },
+    {
+      "name": "Grep",
+      "input": {
+        "pattern": "(?i)^#+ |stream|発動|適用",
+        "path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\pgjdbc.md",
+        "output_mode": "content"
+      }
+    }
+  ],
+  "response": "結論：DBがPostgreSQLかどうかも、ドライバの版も分からないうちは、版ごとの既知問題は判定に使えません。どちらも「不明」として扱います。作業ディレクトリは空で、対象コードもまだ見られていません。\n\n## 関係しそうな既知の差分（条件が揃った場合だけ該当）\n\nスキルの資料に **PGJ-42714-PADDING** があります。宣言した長さと実際のデータ長が食い違う問題です。次の3つが**すべて**確認できた場合だけ該当します。\n\n1. DBが PostgreSQL で、ドライバが pgJDBC（`org.postgresql:postgresql`）である\n2. 実行時に使われている版が **42.7.4〜42.7.13** である\n3. 長さを指定して binary/stream/LOB を書き込んでいる（例：`setBinaryStream(i, in, len)`、`setCharacterStream(i, r, len)`、`setBlob(i, in, len)`）\n\n1つでも不明なら、該当するかどうかは不明のままです。\n\n## 確認手順\n\n**1. DBとドライバ（実行時の値で確認）**\n- 実行時のメタデータを見ます。\n  ```java\n  DatabaseMetaData md = conn.getMetaData();\n  md.getDatabaseProductName(); md.getDatabaseProductVersion();\n  md.getDriverName(); md.getDriverVersion();\n  ```\n  Aurora、Redshift、CockroachDB、YugabyteDB などPostgreSQL互換のDBもあります。製品名だけで「PostgreSQL本体」と決めないでください。\n- 実際に解決される依存の版を見ます。宣言した版ではなく、BOMなどで上書きされた後の版です。\n  - Maven: `mvn dependency:tree -Dincludes=org.postgresql`\n  - Gradle: `gradle dependencies --configuration runtimeClasspath`\n- 配布物とURLも確認します。\n  - fat jar やシェーディングがある場合は、`META-INF/maven/org.postgresql/postgresql/pom.properties` を見ます。\n  - アプリサーバー側のドライバ（Tomcat の `lib`、WildFly の module）を使っていると、ビルド定義の版と実行時の版がずれます。\n  - JDBC URL が `jdbc:postgresql:` か、ラッパー（`jdbc:aws-wrapper:`、p6spy など）経由かを確認します。\n\n**2. 「stream書込」が何を指すか**\nコードで次を検索してください。どれを使っているかで、確認すべき論点が変わります。\n```\nsetBinaryStream|setCharacterStream|setAsciiStream|setNCharacterStream|setBlob|setClob|updateBinaryStream|LargeObjectManager|CopyManager|copyIn\n```\n\n## 版が不明でも今すぐ確認できること\n\n- **長さを指定するオーバーロードを使う場合、指定値と実データ長は一致しているか。** `setCharacterStream` の長さはバイト数ではなく文字数です。ファイルサイズや `available()` を長さに使っていないかも見てください。\n- **ストリームの開閉の責任は明確か。** ドライバがストリームを読むのは execute のときです。呼び出し側は execute が終わってから close します。execute 前に読み進めたり閉じたりしていないか確認してください。\n- 長さを指定しないオーバーロードへの置き換えも候補です。ただし、メモリへの全量バッファリングなどの挙動はドライバと版によって変わる可能性があり、今回は確認していません。\n\n## 検証方法\n\nドライバの版が分かったら、実行時と同じDBとドライバの版で結合テストを行います。用意するケースは「長さが一致」「宣言より短い」「宣言より長い」「0バイト」「大きなデータ」です。保存されたデータの長さとSHA-256を、入力から独立に計算した期待値と照合します。モックでは合格の根拠になりません。\n\n**現状、何も実行・検証していません。** ビルドやDB接続も、許可をもらうまでは行いません。次のいずれかを共有してもらえれば、該当するかの判定と修正案に進めます。\n- 対象コードの場所（パス）\n- `getDriverVersion()` の結果、または依存ツリーの結果",
+  "failure": null,
+  "tokens": 55126,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 11757,
+    "cache_read_input_tokens": 39788,
+    "output_tokens": 3571,
+    "output_tokens_details": {
+      "thinking_tokens": 1543
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 11757,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2673,
+        "cache_read_input_tokens": 14309,
+        "cache_creation_input_tokens": 1293,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1293
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 36165,
+  "wall_ms": 36712,
+  "cost": 0.1734736,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

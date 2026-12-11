@@ -1,0 +1,78 @@
+{
+  "compare": "stage1-compare1-A-vs-E",
+  "case_id": "HIB-66-MERGE",
+  "trial": 1,
+  "arm": "candidate",
+  "arm_label": "E",
+  "revision": "arm-E@64d0950:c89e2e510323",
+  "arm_tree_sha256": "c89e2e510323b10ca1c6ebfd708b5c1ae7204060a08cdd891e65e4a4dc6211ce",
+  "prompt_sha256": "da1cb2956d7c8c4ca19b221cdf8c00928f520d9e9c4fe4e3849502873b72c395",
+  "session_id": "6b6f0d4a-d28d-4078-aeaa-554f1666b796",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "Hibernate 6.6で生成IDのdetached entityを別transactionで削除後merge。再INSERTされる？"
+      }
+    },
+    {
+      "name": "Grep",
+      "input": {
+        "pattern": "(?i)hibernate|merge|detached",
+        "path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas",
+        "output_mode": "content"
+      }
+    }
+  ],
+  "response": "**いいえ、再INSERTはされません。** Hibernate 6.6では楽観ロック例外になります。\n\n## 6.6での挙動\n\nID生成（`@GeneratedValue`）のエンティティは、IDが入っていれば「detached」と判定できます。その場合、`merge()` が対応する行を見つけられないと次のようになります。\n\n- **Hibernateネイティブ API**（`Session`）: `StaleObjectStateException` が発生します。\n- **JPA API**（`EntityManager`）: `OptimisticLockException` に変換されて発生します。\n\nこの判定は `DefaultMergeEventListener` で行われます。`isTransient` が `FALSE`（transientではない、つまりdetachedと分かっている）なのに行がなければ、例外を投げます。\n\n以前のバージョンでは、行が見つからないときにそのままINSERTする経路がありました。そのため、6.6への移行で挙動が変わる点です。\n\n## 変わらないケース\n\ndetachedかどうかをHibernateが判別できないエンティティは、この変更の対象外です。例えば、アプリ側でIDを設定する（assigned ID）うえに、判別に使えるversionがない場合です。detachedと判断する根拠になるのは、生成IDか、非primitiveの `@Version`（`Long`/`Integer` など）です。\n\n## 対応の考え方\n\n- **`merge` をupsert代わりに使っている場合**: 「削除済みなら作り直す」が業務上の仕様なのかを確認してください。\n  - 仕様なら、例外を捕まえて新しいエンティティとして `persist` してください（IDはクリアするか新規インスタンスを使う）。あるいは存在確認をしてから分岐させます。\n  - 仕様でなければ、今回の例外は「他のトランザクションと競合した」という正しい通知です。競合エラーとしてユーザーに返すか、再読込させてください。\n- 例外は `merge()` の時点か、flush/commitの時点で発生します。どちらの場合も同じ場所で捕まえられるようにしておいてください。\n\n## 試験で確認すべき点\n\n実際の `EntityManager` と実際のDBを使い、次の流れで試験するのが確実です。\n\n1. 読み込んで `detach` する\n2. 別トランザクションで削除してコミットする\n3. `merge` して `flush` する\n4. 例外が発生し、最終的に行が存在しないことを確認する\n\n次のケースは分けて確認してください。\n\n- 生成IDとassigned ID\n- primitiveのversionと非primitiveのversion\n- 通常の新規INSERTが今まで通り動くこと\n\n## 補足\n\nこの回答は、6.6のマイグレーションガイドと6.6.0の `DefaultMergeEventListener` のソースを根拠にしています。手元でHibernateやDBを使った実行確認はしていません。エンティティの定義（ID生成方式と `@Version` の型）を見せていただければ、どのケースに当たるかを判定できます。",
+  "failure": null,
+  "tokens": 37373,
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 10309,
+    "cache_read_input_tokens": 25584,
+    "output_tokens": 1472,
+    "output_tokens_details": {
+      "thinking_tokens": 180
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 10309,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1035,
+        "cache_read_input_tokens": 11844,
+        "cache_creation_input_tokens": 2310,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2310
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 15796,
+  "wall_ms": 16418,
+  "cost": 0.11706079999999999,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

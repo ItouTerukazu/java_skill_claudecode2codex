@@ -1,0 +1,99 @@
+{
+  "compare": "stage1-compare1-A-vs-E",
+  "case_id": "boot40-no-jackson",
+  "trial": 1,
+  "arm": "candidate",
+  "arm_label": "E",
+  "revision": "arm-E@64d0950:c89e2e510323",
+  "arm_tree_sha256": "c89e2e510323b10ca1c6ebfd708b5c1ae7204060a08cdd891e65e4a4dc6211ce",
+  "prompt_sha256": "429387321db79ff672e24b5a082476458121af7fe2ab70f10862a347cd03795c",
+  "session_id": "e9b5d5de-df33-432a-8e85-cf3dad02b2d7",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [
+    "\"File does not exist. Note: your current working directory is ~\\\\AppData\\\\Local\\\\Temp\\\\jeval-claude-code\\\\work\\\\e9b5d5de-df33-432a-8e85-cf3dad02b2d7.\""
+  ],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "Spring Boot 4.0でGsonのみ利用し、Jacksonを利用・比較しない。"
+      }
+    },
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/*"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\README.md"
+      }
+    },
+    {
+      "name": "Grep",
+      "input": {
+        "pattern": "(?i)gson|BOOT-40-MODULES|preferred-json",
+        "path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references",
+        "output_mode": "content",
+        "-C": 3
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\.claude\\projects\\C--Users-USER-AppData-Local-Temp-jeval-claude-code-work-e9b5d5de-df33-432a-8e85-cf3dad02b2d7\\memory\\MEMORY.md"
+      }
+    }
+  ],
+  "response": "了解しました。これをプロジェクト方針として扱います。**Spring Boot 4.0、JSONはGsonだけ、Jacksonは使わず比較もしない**、です。\n\n作業ディレクトリは空で、既存のプロジェクトはありません。この環境ではファイルを書けないため、プロジェクトファイルもメモリも作成していません。以下は最小構成の雛形です。**ビルド・起動・依存ツリーの確認はどれも実行していません。** Boot 4.0の成果物名やプロパティ名は私の知識にもとづくもので、実プロジェクトで確かめる必要があります。\n\n## 1. 依存関係（Maven）\n\n```xml\n<parent>\n  <groupId>org.springframework.boot</groupId>\n  <artifactId>spring-boot-starter-parent</artifactId>\n  <version>4.0.x</version> <!-- 実際のパッチ版に固定 -->\n</parent>\n\n<dependencies>\n  <dependency>\n    <groupId>org.springframework.boot</groupId>\n    <artifactId>spring-boot-starter-webmvc</artifactId>\n    <exclusions>\n      <exclusion>\n        <groupId>org.springframework.boot</groupId>\n        <artifactId>spring-boot-starter-jackson</artifactId>\n      </exclusion>\n    </exclusions>\n  </dependency>\n  <dependency>\n    <groupId>org.springframework.boot</groupId>\n    <artifactId>spring-boot-starter-gson</artifactId>\n  </dependency>\n  <dependency>\n    <groupId>org.springframework.boot</groupId>\n    <artifactId>spring-boot-starter-test</artifactId>\n    <scope>test</scope>\n  </dependency>\n</dependencies>\n```\n\n- 除外すべき成果物の正確な名前は、`mvn dependency:tree -Dincludes=*jackson*`（または `tools.jackson*` / `com.fasterxml.jackson*`）の結果で決めてください。結果が空になれば成功です。\n- WebFluxは使わず、**WebMVCにしてください。** Spring標準にはWebFlux用のGsonコーデックがありません。\n\n## 2. 設定\n\n```properties\n# Jacksonを外していれば自動でGsonが選ばれます。これは選択を明示するための設定です\nspring.http.converters.preferred-json-mapper=gson\nspring.gson.serialize-nulls=false\nspring.gson.disable-html-escaping=true\n```\n\n`application.properties` と `spring-boot-properties-migrator` で、このキーがBoot 4.0で有効か確認してください。\n\n## 3. java.time の対応（必須）\n\nGsonは `LocalDate` などをそのまま扱えません。JDKのモジュールによるカプセル化のため、実行時に例外になります。`GsonBuilderCustomizer` でアダプターを登録してください（パッケージ名はBoot 4.0のモジュール分割に合わせて確認が必要です）。\n\n```java\n@Configuration\nclass GsonConfig {\n  @Bean\n  GsonBuilderCustomizer javaTimeAdapters() {\n    return b -> b\n        .registerTypeAdapter(LocalDate.class, new TypeAdapter<LocalDate>() {\n          @Override public void write(JsonWriter out, LocalDate v) throws IOException {\n            if (v == null) { out.nullValue(); } else { out.value(v.toString()); }\n          }\n          @Override public LocalDate read(JsonReader in) throws IOException {\n            if (in.peek() == JsonToken.NULL) { in.nextNull(); return null; }\n            return LocalDate.parse(in.nextString());\n          }\n        });\n    // Instant、OffsetDateTime なども同じ方法で必要な分だけ追加\n  }\n}\n```\n\n## 4. Gsonを使ううえでの契約上の注意\n\n- **数値の型:** `Map` や `Object` に読み込むと、数値はすべて `Double` になります。DTOには具体的な型を書いてください。\n- **欠けた項目:** コンストラクタを通さずにインスタンスが作られることがあります。参照型は `null`、プリミティブ型は `0` や `false` になり、必須チェックは行われません。入力値は `@Valid` とBean Validationで別途チェックしてください。\n- **record:** Gson 2.10以降で使えます。実際のバージョンはBootの依存管理で決まるので確認してください。\n- **未知の項目:** エラーにならず、無視されます。\n\n## 5. Jacksonが再び入り込む経路（使う場合は要確認）\n\n次のものは推移的にJacksonを持ち込むことがあります。\n\n- Actuatorのエンドポイント\n- springdoc-openapi\n- Spring Data REST\n- Spring KafkaのJSONシリアライザ\n- 一部のSecurityやSession関連の機能\n\n使う場合は依存ツリーを確認してください。Jacksonが必須の機能なら、「Gsonのみ」の方針と衝突します。そのときは勝手に例外扱いにせず、方針の判断が必要になります。\n\n## 6. 検証の方法（未実施）\n\n- 依存ツリーにJacksonが含まれないことを確認する。\n- `ApplicationContext` に `Gson` のbeanがあり、`ObjectMapper` / `JsonMapper` のbeanが無いことを確認する。\n- `@WebMvcTest` で、実際のリクエストとレスポンスのJSONを、手で書いた期待値と比べる。対象は日時、null、数値、未知の項目です。\n\n何を実装するか（APIの内容、ビルドツールがMavenかGradleか、JDKのバージョン）を教えていただければ、この方針に沿って進めます。",
+  "failure": null,
+  "tokens": 77208,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 15861,
+    "cache_read_input_tokens": 55595,
+    "output_tokens": 5740,
+    "output_tokens_details": {
+      "thinking_tokens": 3194
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 15861,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2002,
+        "cache_read_input_tokens": 16695,
+        "cache_creation_input_tokens": 3011,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3011
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 53620,
+  "wall_ms": 54120,
+  "cost": 0.252855,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

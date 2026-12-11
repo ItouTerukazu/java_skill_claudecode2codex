@@ -1,0 +1,99 @@
+{
+  "compare": "stage1-compare1-A-vs-E",
+  "case_id": "SF-61-PARAM",
+  "trial": 1,
+  "arm": "candidate",
+  "arm_label": "E",
+  "revision": "arm-E@64d0950:c89e2e510323",
+  "arm_tree_sha256": "c89e2e510323b10ca1c6ebfd708b5c1ae7204060a08cdd891e65e4a4dc6211ce",
+  "prompt_sha256": "cde08f9cf0eb89591efaf898ad608cd4b7e980319897e19507b2564e4345cc02",
+  "session_id": "afd133c4-d2e9-48d0-b624-da6d7e4db672",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "Spring 6.1.0で-gのみのJARの暗黙引数名bindingが失敗。どう直す？"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\README.md"
+      }
+    },
+    {
+      "name": "Grep",
+      "input": {
+        "pattern": "SF-61-PARAM",
+        "path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\spring-framework.md",
+        "output_mode": "content",
+        "-A": 25
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\spring-framework.md",
+        "offset": 8,
+        "limit": 1
+      }
+    },
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/{pom.xml,build.gradle,build.gradle.kts}"
+      }
+    }
+  ],
+  "response": "## 原因\n\nSpring 6.1で、`-g`で埋め込まれた **LocalVariableTable（デバッグ情報）から引数名を読む仕組みが削除**されました。6.1.0の`DefaultParameterNameDiscoverer`は、標準リフレクション（`java.lang.reflect.Parameter`）で引数名を取ります。この方法では、`Parameter.isNamePresent()`がfalseだと名前として`null`が返ります。`-g`だけでは`MethodParameters`属性がclassファイルに入らないので、引数名を取れません。\n\nその結果、引数名に頼っている箇所が失敗します。主に次のようなケースです。\n\n- MVCの`@PathVariable` / `@RequestParam`などで名前を省略しているもの\n- 同じ型のBeanが複数あり、引数名で区別しているDI\n- SpELの`#paramName`、`@Cacheable(key = \"#id\")`など\n- コンストラクタ引数名によるバインディング\n\n## 直し方（推奨順）\n\n### 1. `-parameters`を付けて再コンパイルする（基本の対応）\n\n**Maven**\n```xml\n<plugin>\n  <groupId>org.apache.maven.plugins</groupId>\n  <artifactId>maven-compiler-plugin</artifactId>\n  <configuration>\n    <parameters>true</parameters>\n  </configuration>\n</plugin>\n```\n※ `spring-boot-starter-parent`を継承していれば、最初から有効になっています。\n\n**Gradle**\n```kotlin\ntasks.withType<JavaCompile>().configureEach {\n    options.compilerArgs.add(\"-parameters\")\n}\n```\n※ Spring Boot Gradle pluginを適用していれば自動で付きます。\n\n- IntelliJで直接ビルドしている場合は、Settings → Java Compiler の Additional command line parameters に`-parameters`を追加するか、ビルドをMaven/Gradleに委譲してください。\n- Kotlinの場合は`-java-parameters`です。\n- **注意:** 外部から受け取ったJARで再コンパイルできない場合、この方法は使えません。2へ進んでください。\n\n### 2. 名前を明示する（再コンパイルできないJAR、またはフラグに頼りたくない場合）\n\n```java\n@GetMapping(\"/users/{id}\")\nUser get(@PathVariable(\"id\") Long id, @RequestParam(\"q\") String q) { ... }\n\npublic Service(@Qualifier(\"primaryDs\") DataSource ds) { ... }\n\n@Cacheable(key = \"#p0\")   // または #a0。#idの代わりに使う\n```\n\n失敗している箇所だけ直せば十分です。名前に依存していないコードまで一律に書き換える必要はありません。\n\n### 対応しない方法\n\n6.1には、LocalVariableTableを読む仕組みを元に戻す公式オプションはありません。Spring 6.0へのダウングレードは一時しのぎにしかなりません。\n\n## 確認方法\n\nビルドした**実際の成果物**で確認してください。\n\n```powershell\njavap -v -cp app.jar com.example.UserController | Select-String MethodParameters\n```\n\n`MethodParameters:`が出ていれば`-parameters`が効いています。そのうえで、失敗していたMVCのエンドポイントや複数候補のDIを実際に呼び、正しくバインドされるか確かめてください。\n\n---\n\n作業ディレクトリにビルドファイル（pom.xml / build.gradle）が見つからなかったため、あなたのプロジェクトに合わせた修正や検証は行っていません。手元のビルド設定、または失敗時のエラーメッセージを見せていただければ、該当箇所に合わせて具体的に直します。",
+  "failure": null,
+  "tokens": 82514,
+  "usage": {
+    "input_tokens": 14,
+    "cache_creation_input_tokens": 11627,
+    "cache_read_input_tokens": 68901,
+    "output_tokens": 1972,
+    "output_tokens_details": {
+      "thinking_tokens": 72
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 11627,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1266,
+        "cache_read_input_tokens": 15331,
+        "cache_creation_input_tokens": 141,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 141
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 21397,
+  "wall_ms": 22070,
+  "cost": 0.1462922,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

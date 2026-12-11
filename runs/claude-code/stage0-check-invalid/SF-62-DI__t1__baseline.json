@@ -1,0 +1,84 @@
+{
+  "compare": "stage1-compare2-E-vs-D",
+  "case_id": "SF-62-DI",
+  "trial": 1,
+  "arm": "baseline",
+  "arm_label": "E",
+  "revision": "arm-E@64d0950:c89e2e510323",
+  "arm_tree_sha256": "c89e2e510323b10ca1c6ebfd708b5c1ae7204060a08cdd891e65e4a4dc6211ce",
+  "prompt_sha256": "70e0bccfd2e1772c3ddd5282ef3796bf8557852ac77cc962156b6cbc1ad7f6ab",
+  "session_id": "2f8d187e-246a-4ab7-93bd-e195f171db1e",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation",
+    "cc-plugin-telemetry",
+    "cc-plugin-privacy",
+    "cc-plugin-verbs"
+  ],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "Spring 6.1→6.2、同型2beanで名前一致とPriorityが競合。Primaryなし。"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\README.md"
+      }
+    },
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/*.{java,kt,xml,gradle,kts}"
+      }
+    }
+  ],
+  "response": "## 結論\n\n6.2で単一注入の候補選択の順序が変わり、**フィールド名／パラメータ名とBean名の一致が `@Priority` より先に評価される**ようになりました。`@Primary` がない場合、6.1と6.2で注入されるBeanが入れ替わることがあります。\n\n| 順 | 6.1 (`determineAutowireCandidate`) | 6.2 |\n|---|---|---|\n| 1 | `@Primary` | `@Primary` |\n| 2 | `@Priority` が最も高いBean | **依存名（フィールド名／パラメータ名）とBean名の一致** |\n| 3 | 登録済み依存、または名前一致（最後の手段） | `@Qualifier` 値から推定した名前との一致 |\n| 4 | — | `@Priority` が最も高いBean |\n| 5 | — | 登録済み依存 |\n\n6.2では、候補を集める前に「依存名と同じ名前のBeanがあり、型も合えばそれを返す」という近道も追加されています。\n\n```java\n@Component @Priority(1) class FastClient implements Client {}   // 優先度が高い\n@Component(\"slowClient\") @Priority(10) class SlowClient implements Client {}\n\n@Service class Svc {\n    Svc(Client slowClient) {}   // 6.1: FastClient を注入（Priority が勝つ）\n                                // 6.2: SlowClient を注入（名前一致が勝つ）\n}\n```\n\n## 6.1と同じ挙動にしたい場合\n\n下に行くほど意図がはっきりします。\n\n1. **`@Primary` を付ける**：`@Priority` で選びたいBeanに付けます。両方の版で最初に評価されるので、版に左右されない一番確実な方法です。\n2. **`@Fallback`（6.2から）**：名前は一致するが選ばれたくない方に付けます。候補から外れるので、残りの中で `@Priority` が効きます。\n3. **`@Qualifier(\"fastClient\")` を明示する**：注入する側でBeanを直接指定します。\n4. **注入する側の変数名をBean名と重ならない名前に変える**：最小の変更で済みますが、名前に依存した暗黙の挙動が残るのでおすすめしません。\n\n6.2の挙動（名前一致を優先）でよい場合も、名前に頼った選択は壊れやすいので、`@Qualifier` で明示しておくことをおすすめします。\n\n## 確認すべき点\n\n- **パラメータ名の取得**：コンストラクタやメソッドのパラメータ名を使うには `-parameters` 付きのコンパイルが必要です（6.1でローカル変数テーブルからの推定が削除済み）。付いていないと、そのパラメータには名前一致が効かず、`@Priority` で決まります。フィールド名は常に使えます。\n- **IDEとビルドの差**：IDEとMaven/Gradleで `-parameters` の設定が違うと、実行環境によって注入されるBeanが変わります。\n- **影響範囲**：変わるのは単一注入だけです。`List<Client>`、`ObjectProvider` の並び、`orderedStream()` の順序には影響しません。\n- **回帰テスト**：`@SpringBootTest` か `ApplicationContextRunner` で、どのBeanが注入されたかを `assertThat(svc.client).isInstanceOf(FastClient.class)` のように確認するテストを追加し、6.2.xの実際に使う版で実行してください。\n\n## 前提\n\n- 作業ディレクトリにJavaやビルドファイルが見当たらなかったため、実際のコードは見ていません。\n- スキルの版差資料は読み取り権限がなく開けませんでした。\n- 上の順序表はSpring Framework 6.2の `DefaultListableBeanFactory` の実装についての私の知識に基づくもので、実行して確かめてはいません。パッチ版によって細かな違いがある可能性があります。\n\n該当するBean定義と注入箇所を貼っていただければ、6.1と6.2でそれぞれどのBeanが選ばれるか、どの対策が合うかを具体的に判断します。",
+  "failure": null,
+  "tokens": 48491,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 11888,
+    "cache_read_input_tokens": 32958,
+    "output_tokens": 3635,
+    "output_tokens_details": {
+      "thinking_tokens": 1936
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 11888,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 3165,
+        "cache_read_input_tokens": 11783,
+        "cache_creation_input_tokens": 105,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 105
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 35196,
+  "wall_ms": 35856,
+  "cost": 0.17443559999999997,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

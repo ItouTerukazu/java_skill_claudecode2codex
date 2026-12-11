@@ -1,0 +1,90 @@
+{
+  "compare": "stage1-compare2-E-vs-D",
+  "case_id": "BATCH-60-REPOSITORY",
+  "trial": 1,
+  "arm": "candidate",
+  "arm_label": "D",
+  "revision": "arm-D@64d0950:a147e8f052cb",
+  "arm_tree_sha256": "a147e8f052cbe19a254860e886e9c3e6a6055e053b64bd229cdb249ba0d6ff38",
+  "prompt_sha256": "48d7b8f06ef789313e2730d4f23a21d74e6209446786f02bc5f5b88be6682840",
+  "session_id": "b569e704-fbc2-4b84-9d1c-34ce4a04db6b",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "Boot 3から4へ更新する既存JDBCバッチ。通常batch starterと既存DataSourceがあれば異常終了後も同じJobInstanceから再開できるか。"
+      }
+    },
+    {
+      "name": "Grep",
+      "input": {
+        "pattern": "(?i)batch",
+        "path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\D\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas",
+        "output_mode": "content"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\D\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\spring-batch.md"
+      }
+    },
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/{pom.xml,build.gradle,build.gradle.kts,application*.properties,application*.yml}"
+      }
+    }
+  ],
+  "response": "**結論：保証されません。** 通常のbatch starterと既存のDataSourceがあるだけでは、Boot 4（Spring Batch 6）で異常終了したジョブを同じJobInstanceから再開できるとは言えません。永続化されるJobRepositoryが実際に選ばれていることを確認する必要があります。\n\n## 理由（Boot 3 → 4 の違い）\n\n1. **通常のbatch starterにJDBC部分が含まれなくなった**\n   Boot 4.0の `spring-boot-starter-batch` には、JDBC用のstarterとmoduleが含まれません。JDBCまで含むのは別の `spring-boot-starter-batch-jdbc` です。\n2. **Batch 6.0の既定JobRepositoryはメモリ上のもの**\n   `DefaultBatchConfiguration` の既定は `ResourcelessJobRepository` です。これはメタデータを残す必要のない単発ジョブ向けで、スレッドセーフでもありません。プロセスが終わるとJobInstance、JobExecution、ExecutionContextは残りません。そのため、再起動後に前回失敗したJobInstanceを見つけられず、checkpointからの再開もできません。\n3. **DataSourceがあってもJDBCのリポジトリにはならない**\n   DB自体やBATCH_*テーブルが既にあっても、それだけでJDBCのJobRepositoryが選ばれる保証はありません。\n\n## 対応\n\n- **Boot自動構成を使う場合**：`spring-boot-starter-batch` を `spring-boot-starter-batch-jdbc` に置き換えます。\n- **手動で構成している場合**：`@EnableJdbcJobRepository` または `JdbcDefaultBatchConfiguration` などを使い、実際にJDBCのリポジトリが選ばれていることを確認します。独自の構成があると既定の動きは変わります。\n- **注意点**：Batchのメタデータと業務データはトランザクションが別です。業務側の書き込みが冪等か、checkpointと整合しているかは別に確認してください。\n\n## 移行後に確認すべきこと\n\n1. 解決された依存に `spring-boot-starter-batch-jdbc` が入っていること。自動構成の条件レポートで、Batch JDBCの自動構成が有効になっていること。\n2. 実行時の `JobRepository` Beanの実際の型が `ResourcelessJobRepository` ではないこと。\n3. 既存のBATCH_*テーブルのスキーマがBatch 6の想定と合っていること。この点は未確認なので、Batch 6の公式スキーマやマイグレーションスクリプトと照合してください。\n4. 実際のDBで、次の流れを試験すること。\n   - チャンクの途中で失敗させる\n   - プロセスを終了させる\n   - 同じJobParametersで再起動する\n   - 同じJobInstanceの新しいJobExecutionになるか、処理済みデータの重複や漏れがないか、checkpointの位置を確認する\n5. 単発起動、複数の同時起動、ExecutionContextの共有、パーティションの再開は、それぞれ別の試験として扱ってください。\n\nDBを使わず再開も不要な単発処理であれば、JDBC化を強制する必要はありません。\n\n## 前提と未確認事項\n\n- 根拠は公式移行ガイド、Boot v4.0.0のstarter定義、Batch v6.0.0のソースとの照合です。実際のDBでのBoot起動試験は行っていません。\n- 作業ディレクトリにビルドファイルや設定ファイルが見つからなかったため、プロジェクト固有の内容（独自の `@Configuration` やBatchの設定プロパティなど）は確認できていません。`pom.xml` または `build.gradle` とBatch関連の構成クラスを共有いただければ、実際にどのリポジトリが選ばれるかを判定します。",
+  "failure": null,
+  "tokens": 72916,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 12546,
+    "cache_read_input_tokens": 57892,
+    "output_tokens": 2466,
+    "output_tokens_details": {
+      "thinking_tokens": 638
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 12546,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1560,
+        "cache_read_input_tokens": 16261,
+        "cache_creation_input_tokens": 130,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 130
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 25393,
+  "wall_ms": 25947,
+  "cost": 0.16131440000000002,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

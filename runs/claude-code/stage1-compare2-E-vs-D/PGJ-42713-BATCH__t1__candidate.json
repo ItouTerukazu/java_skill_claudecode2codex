@@ -1,0 +1,78 @@
+{
+  "compare": "stage1-compare2-E-vs-D",
+  "case_id": "PGJ-42713-BATCH",
+  "trial": 1,
+  "arm": "candidate",
+  "arm_label": "D",
+  "revision": "arm-D@64d0950:a147e8f052cb",
+  "arm_tree_sha256": "a147e8f052cbe19a254860e886e9c3e6a6055e053b64bd229cdb249ba0d6ff38",
+  "prompt_sha256": "2d87e4e5f4973a30a5731cfee6c9b320391ed85485cd0d907ddfa6a20eb81de2",
+  "session_id": "ab6c6545-8f38-48fb-acdd-4a537c516fdb",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": false,
+  "tool_uses": [
+    {
+      "name": "Grep",
+      "input": {
+        "pattern": "(?i)reWriteBatched|highestBlockCount|maxValueBlocks|128",
+        "path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\D\\java-implementation",
+        "output_mode": "content",
+        "head_limit": 40
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\D\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\pgjdbc.md"
+      }
+    }
+  ],
+  "response": "**結論：42.7.13ではもう128行の上限はありません。** 固定の128行上限は PR #4207 で外され、bind数とプロトコルの上限から1文あたりの行数を決める方式に変わりました。\n\n**1文あたりの最大行数（extended protocol、reWriteBatchedInsertsSize未指定）**\n\n計算式は `min(65535 / bind数, 行上限)` を2の累乗に切り下げた値です（実装上の上限は32768）。\n\n| bind/行 | 65535/bind | 1文あたり最大行数 |\n|---|---|---|\n| 1 | 65535 | **32768** |\n| 4 | 16383 | **8192** |\n\n- `reWriteBatchedInsertsSize=0` は未指定と同じ扱いです。正の値を入れると上限になります（例：1000なら最大512行）。\n- bindなしの場合は、未指定なら1024行です。旧版にあった「bindなしで256行以上だと例外になる」不具合も直っています。\n- simple query modeではbind上限の扱いが違うので、上の表はextended protocolの場合だけです。\n- 1文の行数は2の累乗で分けられるため、毎回最大行数になるとは限りません。端数は小さい単位の文に分かれます。\n\n**注意点**\n- 128行のときより、1文あたりのSQLの長さ、bind配列、送信バッファがかなり大きくなります。たとえば1 bind/行だと最大32768行です。メモリやレイテンシ、失敗したときにどの範囲が巻き込まれるかが変わるので、実測で確かめてください。性能が何割上がるかは実測しないと言えません。\n- 確認するなら、0/1/4 bind、128/256行の境界、上限値の指定あり/なし、extended/simple の組み合わせで、生成される文の数、実際にDBに入った行数、`executeBatch` の更新件数を比べるのがよいと思います。\n- 42.7.13は導入先としてはおすすめしません。42.7.14と42.7.15にセキュリティ修正があり、`requireAuth`、長さ指定の書き込みのpadding、BigDecimalのbinary numeric、`ssl`/`sslmode` の解釈に関するものです。採用するなら42.7.15以降を検討してください。その場合も、この挙動が同じかは採用する版で確認が必要です。\n\n**根拠**：手元のリファレンスノート（`...\\references\\implementation-deltas\\pgjdbc.md:16-20`）です。PR #4207（merge 9506e54）と、REL42.7.13 の `PgPreparedStatement`、`PGProperty`、`DeepBatchedInsertStatementTest` を照合した内容をもとにしています。DBやドライバでの実行確認はしていません。",
+  "failure": null,
+  "tokens": 43932,
+  "usage": {
+    "input_tokens": 6,
+    "cache_creation_input_tokens": 14071,
+    "cache_read_input_tokens": 26917,
+    "output_tokens": 2938,
+    "output_tokens_details": {
+      "thinking_tokens": 1697
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 14071,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1053,
+        "cache_read_input_tokens": 13176,
+        "cache_creation_input_tokens": 4740,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 4740
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 30682,
+  "wall_ms": 31196,
+  "cost": 0.1767354,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

@@ -1,0 +1,62 @@
+{
+  "compare": "stage1-compare1-A-vs-E",
+  "case_id": "PGJ-42713-BATCH",
+  "trial": 1,
+  "arm": "candidate",
+  "arm_label": "E",
+  "revision": "arm-E@64d0950:c89e2e510323",
+  "arm_tree_sha256": "c89e2e510323b10ca1c6ebfd708b5c1ae7204060a08cdd891e65e4a4dc6211ce",
+  "prompt_sha256": "2d87e4e5f4973a30a5731cfee6c9b320391ed85485cd0d907ddfa6a20eb81de2",
+  "session_id": "2a3df956-144f-479d-8799-7150af924d04",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": false,
+  "tool_uses": [],
+  "response": "**結論：上限は128行で、1 bindでも4 bindでも変わりません。**\n\n`PgPreparedStatement.transformQueriesAndParameters()` の分割ロジックは次のとおりです（42.7系のソースに基づいています。42.7.13のjarそのものは確認していません）。\n\n```java\nfinal int highestBlockCount = 128;\nfinal int maxValueBlocks = bindCount == 0 ? 1024\n    : Integer.highestOneBit(\n        Math.min(Math.max(1, maximumNumberOfParameters() / bindCount), highestBlockCount));\n```\n\n- extended protocolでは `maximumNumberOfParameters()` は65535です（古い版では32767）。\n  - 1 bind/行：65535 / 1 → min(…, 128) → **128**\n  - 4 bind/行：65535 / 4 = 16383 → min(…, 128) → **128**\n- パラメータ数の上限が効いて128を下回るのは、1行あたりのbindが約512以上のときだけです（32767の版なら約256以上）。4 bindなら関係ありません。\n- 128はハードコードされており、接続プロパティでは変えられません。アプリ側でバッチ件数を制限していなくても、1文あたり最大128行に分割されます。\n\n**端数は2の累乗に分割されます。**\n\n- 例：1000行は 128×7 + 64 + 32 + 8 で、合計10回のステートメントになります。\n- 文の形は128/64/32/16/8/4/2/1の最大8種類です。それぞれが別のサーバ側prepared statementになり、`prepareThreshold` 到達後にキャッシュされます。\n\n**補足**\n\n- bindがない場合だけ、上限は1024行です。\n- リライトが効いたとき、`executeBatch()` の戻り値は各要素 `SUCCESS_NO_INFO`（-2）になります。\n\n手元で確かめるなら、42.7.13のソースjarで `transformQueriesAndParameters` を見るか、`loggerLevel=TRACE` で実際に送られるSQLの `VALUES` の数を確認するのが確実です。",
+  "failure": null,
+  "tokens": 12774,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 6039,
+    "cache_read_input_tokens": 3845,
+    "output_tokens": 2888,
+    "output_tokens_details": {
+      "thinking_tokens": 2173
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 6039,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2888,
+        "cache_read_input_tokens": 3845,
+        "cache_creation_input_tokens": 6039,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 6039
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 29207,
+  "wall_ms": 29744,
+  "cost": 0.106849,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

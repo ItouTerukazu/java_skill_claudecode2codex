@@ -1,0 +1,82 @@
+{
+  "compare": "stage1-compare2-E-vs-D",
+  "case_id": "SF-62-DI",
+  "trial": 1,
+  "arm": "candidate",
+  "arm_label": "D",
+  "revision": "arm-D@64d0950:a147e8f052cb",
+  "arm_tree_sha256": "a147e8f052cbe19a254860e886e9c3e6a6055e053b64bd229cdb249ba0d6ff38",
+  "prompt_sha256": "70e0bccfd2e1772c3ddd5282ef3796bf8557852ac77cc962156b6cbc1ad7f6ab",
+  "session_id": "5afa4cf0-d4d2-4535-adbe-6dbbd48ebb56",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation",
+    "cc-plugin-agents-md",
+    "cc-plugin-telemetry",
+    "cc-plugin-privacy",
+    "cc-plugin-plugin-authoring",
+    "cc-plugin-verbs"
+  ],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "Spring 6.1→6.2移行。同型2beanで、注入ポイントのパラメータ/フィールド名一致と@Priorityが競合。@Primaryなし。挙動変化と対処を知りたい。"
+      }
+    },
+    {
+      "name": "Grep",
+      "input": {
+        "pattern": "(?i)priority|6\\.2|autowire|candidate",
+        "path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\D\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas",
+        "output_mode": "content"
+      }
+    }
+  ],
+  "response": "**結論：6.2から、引数名・フィールド名がbean名と一致する候補が`@Priority`より優先されます。** 6.1で`@Priority`により選ばれていたbeanが、6.2では名前が一致するbeanに黙って入れ替わることがあります。起動エラーにはならないため、気づきにくい変更です。\n\n## 選択順序（単一注入点、`DefaultListableBeanFactory#determineAutowireCandidate`）\n\n| 順位 | 6.1 | 6.2 |\n|---|---|---|\n| 1 | `@Primary` | `@Primary` |\n| 2 | **`@Priority`（値が小さいほど優先）** | **注入点の名前とbean名・別名の一致** |\n| 3 | 名前一致（フォールバック） | `@Priority` |\n| 4 | 直接登録された依存 | 直接登録された依存 |\n\n- `@Primary`がない場合、この入れ替わりがそのまま効きます。\n- `@Qualifier`と総称型による絞り込みは、この順序より前に行われます。\n- `List<T>`や`ObjectProvider#orderedStream()`のような複数注入は対象外です。これらの並び順は従来どおり`@Priority`/`@Order`で決まります。\n- `@Order`は単一注入の選択には使われません（6.1でも同じ）。\n\n### 例\n\n```java\n@Component(\"fastRepo\") @Priority(1) class FastRepo implements Repo {}\n@Component(\"slowRepo\") @Priority(2) class SlowRepo implements Repo {}\n\n@Service class Svc {\n    Svc(Repo slowRepo) { ... }   // 6.1: FastRepo（@Priority）→ 6.2: SlowRepo（名前一致）\n}\n```\n\n### 注意：コンストラクタ引数名には`-parameters`が必要\n\n- コンストラクタやメソッドの引数名で一致させるには、`-parameters`付きでコンパイルされている必要があります。6.1でLocalVariableTable由来の引数名解決が削除されたためです。\n- Spring BootのGradle/Mavenプラグインは標準でこのフラグを付けます。\n- フラグがないと名前一致は起きず、6.2でも`@Priority`が効いたままになります。つまり、ビルド設定によって選ばれるbeanが変わります。\n- フィールド注入は、フラグに関係なく名前一致の対象になります。\n\n## 対処（意図を明示して、版に依存させない）\n\n1. **`@Qualifier(\"fastRepo\")`を注入点に付ける。** 注入点ごとに意図がはっきりし、影響範囲も局所的なので最も確実です。\n2. **既定のbeanに`@Primary`を付ける。** どの版でも名前一致・`@Priority`より優先されます。\n3. **6.2で追加された`@Fallback`を、既定でない側に付ける。** `@Primary`の逆の指定です。\n4. **引数名・フィールド名をbean名と一致しない名前に変える。** 効果はありますが、意図がコードから読み取れないので推奨度は低めです。\n\n`@Priority`だけに頼る構成は、6.2では名前の偶然一致で壊れます。そのため1〜3のどれかに置き換えることを推奨します。\n\n## 移行時の確認\n\n- 同じ型のbeanが2つ以上あり、`@Primary`も`@Qualifier`もない注入点を洗い出します。そのうち、引数名・フィールド名が**`@Priority`で優先されていない側**のbean名と一致しているものが影響対象です。\n- 「どのbeanが注入されたか」を確かめるテストを書きます。`@SpringBootTest`または`ApplicationContextRunner`で、6.1の挙動を期待値として固定し、6.2で実行します。\n\n---\n\nこの回答は、6.2のリリースノートと`determineAutowireCandidate`の実装変更について私が把握している内容に基づいています。今回は次の確認ができていません。\n- スキルの版差資料を開こうとしましたが、読み取り権限が拒否され確認できませんでした。\n- 対象プロジェクトのコードや実際の版は確認しておらず、テストも実行していません。\n\n正確に確認するには、使っている6.2.xの`DefaultListableBeanFactory#determineAutowireCandidate`のソースを見るか、上記のテストを実行してください。該当するコードを見せてもらえれば、影響する注入点の特定と修正案まで出せます。",
+  "failure": null,
+  "tokens": 39359,
+  "usage": {
+    "input_tokens": 8,
+    "cache_creation_input_tokens": 9363,
+    "cache_read_input_tokens": 26715,
+    "output_tokens": 3273,
+    "output_tokens_details": {
+      "thinking_tokens": 1434
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 9363,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2804,
+        "cache_read_input_tokens": 12926,
+        "cache_creation_input_tokens": 282,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 282
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 33074,
+  "wall_ms": 33604,
+  "cost": 0.145739,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

@@ -1,0 +1,88 @@
+{
+  "compare": "stage1-compare2-E-vs-D",
+  "case_id": "BATCH-60-REPOSITORY",
+  "trial": 1,
+  "arm": "baseline",
+  "arm_label": "E",
+  "revision": "arm-E@64d0950:c89e2e510323",
+  "arm_tree_sha256": "c89e2e510323b10ca1c6ebfd708b5c1ae7204060a08cdd891e65e4a4dc6211ce",
+  "prompt_sha256": "48d7b8f06ef789313e2730d4f23a21d74e6209446786f02bc5f5b88be6682840",
+  "session_id": "90160044-0eff-43e1-ae2d-95a6b9549f8b",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "Boot 3から4へ更新する既存JDBCバッチ。通常batch starterと既存DataSourceがあれば異常終了後も同じJobInstanceから再開できるか。"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\README.md"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\spring-batch.md"
+      }
+    },
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/{pom.xml,build.gradle,build.gradle.kts,*.java,application*.properties,application*.yml}"
+      }
+    }
+  ],
+  "response": "## 結論\n\n**できません。** Boot 4の通常の `spring-boot-starter-batch` だけでは、既存のDataSourceがあっても異常終了後に同じJobInstanceから再開することはできません。\n\n## 理由\n\n1. **Boot 4.0ではstarterが分かれた**: 通常の `spring-boot-starter-batch` にはJDBC starter/moduleが含まれません。JDBCでメタデータを保存するには `spring-boot-starter-batch-jdbc` が必要です。\n2. **Batch 6.0の既定は `ResourcelessJobRepository`**: これは永続メタデータが不要な単発ジョブ向けで、実行履歴やExecutionContextをDBに保存しません。スレッドセーフでもありません。\n3. **DataSourceがあっても切り替わらない**: DataSource beanや既存の `BATCH_*` テーブルがあっても、JDBC版のJobRepositoryは選ばれません。そのため異常終了後に再起動しても前回のJobInstanceやcheckpointが見つからず、最初から処理し直します。業務処理が冪等でなければ、データが重複します。\n\nビルドもアプリの起動も正常に通るため、移行時に見落としやすい点です。\n\n## 対応\n\n- **Boot auto-configurationを使う場合**: starterを置き換えます。\n  ```kotlin\n  // Gradle\n  implementation(\"org.springframework.boot:spring-boot-starter-batch-jdbc\")\n  ```\n  Mavenでは `spring-boot-starter-batch` を `spring-boot-starter-batch-jdbc` に置き換えます。\n- **手動で構成している場合**: `@EnableBatchProcessing` と `@EnableJdbcJobRepository` を併用するか、`JdbcDefaultBatchConfiguration` を継承します。手動構成ではBoot側の自動構成が外れるため、実際にどのrepositoryが選ばれているかを必ず確認してください。\n- **スキーマ**: 既存の `BATCH_*` テーブルがBatch 6のスキーマと合っているか、Batch 6の移行ガイドで確認してください。`spring.batch.jdbc.initialize-schema` は既定では組み込みDBにしか効きません。\n- **トランザクション**: メタデータと業務データは別々のトランザクションです。業務DBへの書き込みとcheckpointの整合を、同じDataSourceとTransactionManagerで取っているか確認してください。\n\n## 移行後に確認すること\n\n1. **依存関係**: `dependencies` / `dependency:tree` の結果に `spring-boot-batch-jdbc` が含まれていること。\n2. **実際のbean型**: `--debug` の条件レポートやActuatorの `/beans` で、JobRepositoryが `ResourcelessJobRepository` ではなくJDBC版になっていること。\n3. **再開試験**:\n   - チャンクの途中で失敗させ、プロセスを終了します。\n   - 同じidentifyingパラメータで再起動します。\n   - `BATCH_JOB_INSTANCE` が1行のままで、`BATCH_JOB_EXECUTION` が増えていることを確認します。\n   - 処理済みの件数とcheckpointから、重複や漏れがないことを確認します。\n4. **reader**: `saveState=true` になっていること。`JdbcPagingItemReader` を使う場合は、一意なソートキーが設定されていること。\n5. **分けて試験すること**: 単発実行、複数の同時起動、partitionの再開は別々に確認してください。\n\n## 未確認とリスク\n\n- このディレクトリにはプロジェクトがないため、実際のbuild定義、Batch構成クラス、DBスキーマは見ていません。Boot起動や実DBでの再開試験も行っていません。上記は公式移行ガイドとBoot v4.0.0 / Batch v6.0.0のソースに基づく判断です。\n- **Boot 3（Batch 5）で失敗したまま残っている実行をBoot 4（Batch 6）で再開できるか**は未確認です。ExecutionContextのシリアライズ形式やスキーマの差分に左右されます。移行前にFAILEDの実行を完了させるか放棄扱いにして、移行をまたいで再開しない運用が安全です。必要な場合は個別に試験してください。\n\n対象プロジェクトのbuildファイルとBatch構成クラスを見せていただければ、該当箇所を具体的に確認します。",
+  "failure": null,
+  "tokens": 67108,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 10734,
+    "cache_read_input_tokens": 53294,
+    "output_tokens": 3068,
+    "output_tokens_details": {
+      "thinking_tokens": 1085
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 10734,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2519,
+        "cache_read_input_tokens": 14449,
+        "cache_creation_input_tokens": 130,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 130
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 30563,
+  "wall_ms": 31096,
+  "cost": 0.1579388,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

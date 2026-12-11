@@ -1,0 +1,67 @@
+{
+  "compare": "stage1-compare1-A-vs-E",
+  "case_id": "KSTREAM-40-TOPOLOGY",
+  "trial": 1,
+  "arm": "baseline",
+  "arm_label": "A",
+  "revision": "arm-A@64d0950:1e599a67151d",
+  "arm_tree_sha256": "1e599a67151d03f2b92bf27b67c75d54f49d401e2b3753129e2c618ecd4aada9",
+  "prompt_sha256": "a2c12275fc800adda0b70747b9ff5517e870ac8d4522e3798eac509ccead5847",
+  "session_id": "6e077a7e-0d2e-4684-8e0b-2ba0c2e8db56",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [],
+  "tool_errors": [],
+  "java_skill_listed": false,
+  "skill_invoked": false,
+  "tool_uses": [
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/*"
+      }
+    }
+  ],
+  "response": "**結論：修正版を入れるだけでは不十分です。** 修正の有無に加えて、トポロジー互換性の確認とコード移行の確認が必要です。\n\n## 前提（問題の内容）\n`processValues()` が value-changing 操作として扱われていなかったバグ（KAFKA-19668）です。このため `merge.repartition.topics` 有効時に、オプティマイザがリパーティションを `processValues()` より上流へ移動させることがありました。その結果、下流は `processValues()` の処理前の値を受け取ってしまいます。旧 `transformValues()` は正しく value-changing 扱いだったので、3.x では起きていませんでした。\n\n※ 手元に資料がなく、4.0.1 に修正が入っていることは確認できていません。リリースノートで KAFKA-19668 の Fix Version を必ず確認してください。\n\n## 修正版に加えて必要なこと\n\n**1. トポロジーの差分を確認する（最重要）**\n- 3.x の現行版と 4.0.1 移行版で、それぞれ `topology.describe()` を出力して比べてください。\n- 修正が入っていれば、構造は 3.x の transformValues 版と同じになるはずです。\n- ただし、自動生成名（`KSTREAM-...-0000000007-repartition`、`...-STATE-STORE-...` など）の連番がずれると、リパーティション/changelog トピック名が変わります。その場合、状態が失われたり、旧トピックに未処理データが残ったりします。\n- `Repartitioned.as` / `Grouped.as` / `Materialized.as` / `Named.as` で名前を明示的に固定することを推奨します。\n\n**2. バグのある版で processValues を動かしたことがあるか**\n3.3〜4.0.0 で `processValues` と最適化を併用して本番稼働していた場合は、出力がすでに誤っている可能性があります。さらに、修正版ではトポロジーが変わります。ローリングアップグレードは避け、停止→リセット（`kafka-streams-application-reset`）または新しい `application.id` での再処理を検討してください。3.x の transformValues から直接 4.0.1 に移行する場合は、ここは該当しません。\n\n**3. コードの意味の違い**\n- **値の転送**：transformValues は戻り値が自動で forward されていました。processValues では `context.forward(record.withValue(...))` を明示的に呼ぶ必要があります。forward しなければレコードは落ちます。\n- **null の扱い**：旧コードで `null` を返していた箇所は、null 値として流すのか捨てるのかを決めて実装してください。\n- **flatTransformValues**：複数回の forward に置き換えます。\n- **キー**：`FixedKeyRecord` なのでキーは変更できません。\n- **ストア**：ストア名の指定か、`ConnectedStoreProvider#stores()` で接続します。\n- `KTable#transformValues` は 4.0 でも残っているので、移行対象は `KStream` 側だけです。\n\n**4. 回帰テスト**\n`TopologyTestDriver` で、最適化を有効にした設定（`topology.optimization=all` または `merge.repartition.topics`）でテストしてください。「processValues の結果が、リパーティション後の集約や join に反映されている」ことを確認するテストが有効です。\n\n要するに、修正版を入れることは必要条件です。そのうえで、describe の差分でトポロジー・内部トピック名が 3.x と同じであることを確かめ、必要なら名前を固定してから展開してください。",
+  "failure": null,
+  "tokens": 27570,
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 8857,
+    "cache_read_input_tokens": 13582,
+    "output_tokens": 5127,
+    "output_tokens_details": {
+      "thinking_tokens": 3873
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8857,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2170,
+        "cache_read_input_tokens": 9737,
+        "cache_creation_input_tokens": 2965,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2965
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 51907,
+  "wall_ms": 52352,
+  "cost": 0.17612840000000002,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

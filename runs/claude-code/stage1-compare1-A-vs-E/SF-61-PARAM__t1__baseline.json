@@ -1,0 +1,60 @@
+{
+  "compare": "stage1-compare1-A-vs-E",
+  "case_id": "SF-61-PARAM",
+  "trial": 1,
+  "arm": "baseline",
+  "arm_label": "A",
+  "revision": "arm-A@64d0950:1e599a67151d",
+  "arm_tree_sha256": "1e599a67151d03f2b92bf27b67c75d54f49d401e2b3753129e2c618ecd4aada9",
+  "prompt_sha256": "cde08f9cf0eb89591efaf898ad608cd4b7e980319897e19507b2564e4345cc02",
+  "session_id": "38e7b77a-7afa-4cbc-b46b-1d037e9dbd2d",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [],
+  "tool_errors": [],
+  "java_skill_listed": false,
+  "skill_invoked": false,
+  "tool_uses": [],
+  "response": "# Spring 6.1 で `-g` のみの JAR の引数名解決が失敗する件の直し方\n\n## 原因\n\nSpring Framework 6.1 で `LocalVariableTableParameterNameDiscoverer` が削除されました。このクラスは `-g` で埋め込まれる LocalVariableTable のデバッグ情報から引数名を読んでいたもので、6.0.x では非推奨の警告を出しながら使われていました。\n\n6.1 以降は、`-parameters` でコンパイルされた `MethodParameters` 属性（`StandardReflectionParameterNameDiscoverer`）だけが使われます。そのため `-g` だけでビルドしたクラスでは引数名が取れず、次のようなエラーになります。\n\n```\nName for argument of type [java.lang.String] not specified, and parameter name\ninformation not available via reflection. Ensure that the compiler uses the '-parameters' flag.\n```\n\n## 対処1（推奨）：`-parameters` 付きで再コンパイルする\n\n**Maven**\n```xml\n<plugin>\n  <groupId>org.apache.maven.plugins</groupId>\n  <artifactId>maven-compiler-plugin</artifactId>\n  <configuration>\n    <parameters>true</parameters>\n  </configuration>\n</plugin>\n```\n`spring-boot-starter-parent` を継承している場合は、これがすでに設定されています。\n\n**Gradle**\n```groovy\ntasks.withType(JavaCompile).configureEach {\n    options.compilerArgs.add('-parameters')\n}\n```\nSpring Boot Gradle プラグインを適用している場合は自動で設定されます。\n\n**注意点**\n- 古い `.class` が残っていると直りません。必ず `clean` してからビルドしてください。\n- IntelliJ が自前のコンパイラでビルドしている場合は、次のどちらかが必要です。\n  - Settings → Build → Compiler → Java Compiler → Additional command line parameters に `-parameters` を追加する\n  - ビルドを Maven/Gradle に委譲する\n- `-g` は付けたままで問題ありません。`-parameters` は追加で付けるものです。\n\n## 対処2：コード側で名前を明示する\n\n再コンパイルできない場合や、名前に依存しない形にしたい場合の方法です。\n\n| 用途 | 修正例 |\n|---|---|\n| Spring MVC | `@PathVariable(\"id\")`, `@RequestParam(\"name\")`, `@RequestHeader(\"X-Foo\")` |\n| Spring Data | `@Param(\"name\")` |\n| `@Cacheable` などの SpEL | `#name` → `#p0` / `#a0`、または `#root.args[0]` |\n| `@Autowired` の名前解決 | `@Qualifier(\"beanName\")` |\n| コンストラクタバインディング | `@ConstructorProperties({\"a\",\"b\"})` |\n\n## 対処3：サードパーティ JAR が原因で再ビルドできない場合\n\n- 最優先は、ライブラリ側を `-parameters` 付きでビルドしたバージョンに更新することです。ベンダーにも依頼してください。\n- それができない場合の暫定策として、Spring 6.0.x にとどまる方法があります。6.0.x の起動ログに出る LVT フォールバックの警告を見れば、影響を受けているクラスを洗い出せます。\n- 6.0 の `LocalVariableTableParameterNameDiscoverer` を自前で移植して差し込む方法もあります。ただし差し込める箇所が限られていて抜け漏れが出やすいため、おすすめしません。\n\n---\n\nどのエラーが出ているか（スタックトレース）と、ビルドツール（Maven / Gradle / IDE）を教えてもらえれば、具体的な修正箇所まで絞り込めます。",
+  "failure": null,
+  "tokens": 12018,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 5870,
+    "cache_read_input_tokens": 3845,
+    "output_tokens": 2301,
+    "output_tokens_details": {
+      "thinking_tokens": 1016
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 5870,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2301,
+        "cache_read_input_tokens": 3845,
+        "cache_creation_input_tokens": 5870,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 5870
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 21100,
+  "wall_ms": 21569,
+  "cost": 0.09375700000000001,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

@@ -1,0 +1,88 @@
+{
+  "compare": "stage1-compare2-E-vs-D",
+  "case_id": "GRADLE-90-EMPTY-TEST",
+  "trial": 1,
+  "arm": "baseline",
+  "arm_label": "E",
+  "revision": "arm-E@64d0950:c89e2e510323",
+  "arm_tree_sha256": "c89e2e510323b10ca1c6ebfd708b5c1ae7204060a08cdd891e65e4a4dc6211ce",
+  "prompt_sha256": "ebf9797f4153d981f130479878083ea7d52e5223576e8724469aa605af7b46f6",
+  "session_id": "57fdc593-21f1-4669-b6b1-12635a4d2c31",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "Gradle 9.0.0移行後にテストソースあり、filterなし、実行されたtest taskが0件発見で失敗。どう対処するか。"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\README.md"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\gradle.md"
+      }
+    },
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/{build.gradle,build.gradle.kts,settings.gradle,settings.gradle.kts,libs.versions.toml}"
+      }
+    }
+  ],
+  "response": "## 原因\n\nGradle 9.0.0 から、Test タスクの `failOnNoDiscoveredTests` が既定で `true` になりました。テストソースがあり、テストタスクが実際に実行され、filter（`--tests` / `filter {}`）もないのに発見されたテストが 0 件だと、ビルドが失敗します。Gradle 8 では 0 件でも成功扱いでした。つまり**以前からテストが1件も実行されていなかった**可能性が高く、9.0 でそれが表に出た状況です。\n\nそのため、まず `failOnNoDiscoveredTests = false` で黙らせるのではなく、テストが見つからない原因を直すのが正しい対処です。\n\n## よくある原因\n\n| 原因 | 症状・確認 | 対処 |\n|---|---|---|\n| `useJUnitPlatform()` がない | JUnit 5（Jupiter）のテストを、Gradle 既定の JUnit 4 ランナーで探してしまい 0 件になる | `tasks.test { useJUnitPlatform() }` を追加 |\n| engine が依存にない | `junit-jupiter-api` だけがあり `junit-jupiter-engine` がない | `org.junit.jupiter:junit-jupiter`（engine 込み）を使う |\n| JUnit 4 のテストを JUnit Platform で実行している | vintage engine がない | `testRuntimeOnly(\"org.junit.vintage:junit-vintage-engine\")` を追加するか、テストを Jupiter へ移行 |\n| launcher の自動追加に頼っていた | Gradle 9 では明示的な宣言が必要 | `testRuntimeOnly(\"org.junit.platform:junit-platform-launcher\")` を追加 |\n| 自前の Test タスク（`integrationTest` など）の設定ミス | `testClassesDirs` や `classpath` が別の sourceSet を指している | `sourceSets.xxx.output.classesDirs` と `runtimeClasspath` を正しく設定 |\n| Test タスクの `include` / `exclude` パターン | スキャン対象のクラスが 0 件になる | パターンを見直す |\n| Spock、Kotest などのバージョン不整合 | engine が読み込まれず 0 件になる | Groovy/Kotlin のバージョンに合う版へ更新 |\n\nJUnit 5 の場合の基本形（Kotlin DSL）は次のとおりです。\n\n```kotlin\ndependencies {\n    testImplementation(platform(\"org.junit:junit-bom:<既存のJUnit版>\"))\n    testImplementation(\"org.junit.jupiter:junit-jupiter\")\n    testRuntimeOnly(\"org.junit.platform:junit-platform-launcher\")\n}\n\ntasks.test {\n    useJUnitPlatform()\n}\n```\n\n## 調べる手順\n\n1. `./gradlew test --info`：どのフレームワークを使い、どのクラスをスキャンしたかを確認します。\n2. `./gradlew dependencies --configuration testRuntimeClasspath`：engine と launcher があるか、バージョンが揃っているかを確認します。\n3. `build/classes/<lang>/test` にクラスファイルが出力されているか、`build/test-results/` に XML が出力されているかを確認します。\n4. 修正後に、テスト数が移行前の想定どおりかを確認します。結果の XML の件数や、CI の過去の実行結果と比べます。\n\n## 見分けておくべきケース\n\n- **filter ありで 0 件**：この失敗ではなく、`failOnNoMatchingTests` という別の設定の扱いになります。\n- **テストソースがそもそもない（NO-SOURCE）、UP-TO-DATE、SKIPPED**：この失敗の対象外です。\n- **テストは発見されたが、全件が skip / abort された**：発見数は 0 ではないので、この失敗にはなりません。\n\n## 無効化してよい場合\n\nテストが 0 件なのが意図どおりのこともあります。たとえば `src/test` にヘルパーしかないモジュールや、集約用のタスクです。その場合は、**該当するタスクだけ**理由のコメントを付けて無効にします。\n\n```kotlin\ntasks.named<Test>(\"test\") {\n    // このモジュールのsrc/testは共有fixtureのみで、テストクラスを持たないため\n    failOnNoDiscoveredTests = false\n}\n```\n\n`tasks.withType<Test>().configureEach { failOnNoDiscoveredTests = false }` のようにまとめて無効化するのは避けてください。設定ミスでテストが実行されていない状態を再び見逃すことになります。\n\n---\n\nなお、作業ディレクトリに Gradle プロジェクトが見つからなかったため、上の内容は Gradle 9.0 移行ガイドに基づく一般的な説明で、実際のビルドでは確かめていません。`build.gradle(.kts)` と `--info` の出力を共有していただければ、原因を特定して修正案を出します。",
+  "failure": null,
+  "tokens": 67153,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 10739,
+    "cache_read_input_tokens": 53211,
+    "output_tokens": 3191,
+    "output_tokens_details": {
+      "thinking_tokens": 1051
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 10739,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2669,
+        "cache_read_input_tokens": 14456,
+        "cache_creation_input_tokens": 128,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 128
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 30978,
+  "wall_ms": 31479,
+  "cost": 0.16042220000000001,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

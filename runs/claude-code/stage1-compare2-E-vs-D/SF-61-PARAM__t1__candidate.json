@@ -1,0 +1,95 @@
+{
+  "compare": "stage1-compare2-E-vs-D",
+  "case_id": "SF-61-PARAM",
+  "trial": 1,
+  "arm": "candidate",
+  "arm_label": "D",
+  "revision": "arm-D@64d0950:a147e8f052cb",
+  "arm_tree_sha256": "a147e8f052cbe19a254860e886e9c3e6a6055e053b64bd229cdb249ba0d6ff38",
+  "prompt_sha256": "cde08f9cf0eb89591efaf898ad608cd4b7e980319897e19507b2564e4345cc02",
+  "session_id": "462c96de-9ff1-4aeb-96ed-7423c9b69218",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "Spring 6.1.0で-gのみでコンパイルされたJARの暗黙引数名bindingが失敗。どう直す？"
+      }
+    },
+    {
+      "name": "Grep",
+      "input": {
+        "pattern": "(?i)parameters|LocalVariableTable|ParameterNameDiscoverer",
+        "path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\D\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas",
+        "output_mode": "files_with_matches"
+      }
+    },
+    {
+      "name": "Grep",
+      "input": {
+        "pattern": "(?i)parameters|LocalVariableTable|ParameterNameDiscoverer|-g",
+        "path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\D\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\spring-framework.md",
+        "output_mode": "content",
+        "-C": 4
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\D\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\spring-framework.md",
+        "offset": 8,
+        "limit": 1
+      }
+    }
+  ],
+  "response": "## 原因\n\nSpring 6.1で、`-g` で埋め込まれたデバッグ情報（LocalVariableTable）をバイトコードから読んで引数名を得る仕組み（`LocalVariableTableParameterNameDiscoverer`）が削除されました。6.0で非推奨になっていたものです。6.1.0は標準reflectionの `Parameter#getName()` だけで引数名を取ります。そのため、classファイルに `MethodParameters` 属性がなければ（`isNamePresent()` が false なら）名前は `null` になります。`-g` は LocalVariableTable を出力するだけで `MethodParameters` は出力しないので、`-g` だけでコンパイルしたJARでは引数名を解決できません。\n\nよく出る症状は次のとおりです。\n- `Name for argument of type [...] not specified, and parameter name information not available via reflection. Ensure that the compiler uses the '-parameters' flag.`\n- 型が同じBeanが複数あるとき、引数名で選んでいたコンストラクタ注入が失敗する\n- `@Cacheable(key = \"#id\")` などのSpEL式で `#id` が解決されない\n\n## 直し方\n\n### 1. 自分でビルドできるJAR：`-parameters` を付けて再コンパイルする（推奨）\n\n**Maven**\n```xml\n<plugin>\n  <groupId>org.apache.maven.plugins</groupId>\n  <artifactId>maven-compiler-plugin</artifactId>\n  <configuration>\n    <parameters>true</parameters>\n  </configuration>\n</plugin>\n```\n`spring-boot-starter-parent` を親にしている場合は最初から有効です。問題になるのは、親POMを使っていない別モジュールや社内ライブラリのJARです。\n\n**Gradle**\n```kotlin\ntasks.withType<JavaCompile>().configureEach {\n    options.compilerArgs.add(\"-parameters\")\n}\n```\n\n**Kotlin**：`-java-parameters` を付けます（`kotlinOptions` / `compilerOptions.javaParameters = true`）。\n\n補足：\n- 差分ビルドでは古いclassファイルが残るので、clean rebuild が必要です。\n- IDEで実行する場合はIDE側にも設定が要ります。IntelliJの Java Compiler の追加オプションに `-parameters` を入れるか、ビルドをGradle/Mavenに委譲してください。\n- `-g` は引数名の解決には関係ありません。デバッグ用に残しておいて問題ありません。\n\n### 2. 再コンパイルできない外部JAR：名前を明示する\n\n利用側で名前を明示し、引数名の推測に頼らないようにします。\n\n| 用途 | 明示方法 |\n|---|---|\n| MVC | `@RequestParam(\"id\")`, `@PathVariable(\"id\")`, `@RequestHeader(\"X-Foo\")` |\n| DI | `@Qualifier(\"beanName\")` |\n| SpEL（キャッシュ等） | `#p0` / `#a0`（引数の位置で参照） |\n| Spring Data | `@Param(\"name\")` |\n\n問題のクラス自体がそのJARの中にある場合（Controllerなど）、利用側からは直せません。提供元に `-parameters` 付きでビルドし直してもらってください。\n\n## 確認方法\n\n修正後のclassファイルに `MethodParameters` 属性があるかを見ます。\n\n```powershell\njavap -v -cp target\\classes com.example.FooController | Select-String MethodParameters\n```\n\n何も出なければ、まだ `-parameters` が効いていません。あわせて、実際の成果物（JAR）を起動し、影響を受ける入口を実際に呼んで確認してください。具体的には、MVCの暗黙引数、型が同じBeanが複数ある場合のDI、SpELのキーです。\n\n---\n今回の作業ディレクトリにはプロジェクトがなかったため、ここに書いた内容はSpring 6.1のリリースノートと v6.1.0 のソースに基づいています。お手元のビルドやSpringの実際の動作では試していません。POMか `build.gradle` を共有してもらえれば、どこに設定を入れるかを具体的に確認します。",
+  "failure": null,
+  "tokens": 66775,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 10417,
+    "cache_read_input_tokens": 53497,
+    "output_tokens": 2849,
+    "output_tokens_details": {
+      "thinking_tokens": 746
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 10417,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2065,
+        "cache_read_input_tokens": 13857,
+        "cache_creation_input_tokens": 405,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 405
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 27504,
+  "wall_ms": 28080,
+  "cost": 0.1510634,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

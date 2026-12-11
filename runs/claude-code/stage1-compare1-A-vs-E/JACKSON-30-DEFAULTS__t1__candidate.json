@@ -1,0 +1,89 @@
+{
+  "compare": "stage1-compare1-A-vs-E",
+  "case_id": "JACKSON-30-DEFAULTS",
+  "trial": 1,
+  "arm": "candidate",
+  "arm_label": "E",
+  "revision": "arm-E@64d0950:c89e2e510323",
+  "arm_tree_sha256": "c89e2e510323b10ca1c6ebfd708b5c1ae7204060a08cdd891e65e4a4dc6211ce",
+  "prompt_sha256": "6bfd526cb0e45f0101d216f31ce3ce27fd10b2f4e3c072995597eb8246cbc538",
+  "session_id": "41ceeb56-4c65-47ac-9d10-229aaaf77912",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "Jackson databind 2.18.3→3.0.0の素のmapper。未知属性、primitive null、末尾tokenの既定値は？"
+      }
+    },
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/implementation-deltas/**",
+        "path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\domain-jackson.md"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\jackson.md"
+      }
+    }
+  ],
+  "response": "## 素の mapper での既定値（`DeserializationFeature`）\n\n| 項目 | Feature | 2.18.3 | 3.0.0 |\n| --- | --- | --- | --- |\n| 未知属性 | `FAIL_ON_UNKNOWN_PROPERTIES` | **true**（例外） | **false**（無視して受理） |\n| primitive への null | `FAIL_ON_NULL_FOR_PRIMITIVES` | **false**（`0`/`false` に変換） | **true**（例外） |\n| 末尾 token | `FAIL_ON_TRAILING_TOKENS` | **false**（後ろの JSON 値を無視） | **true**（例外） |\n\n3つとも既定値が逆になっています。\n\n## 移行で挙動が変わる点\n- **未知属性**: 2.x では拒否していた未知の項目を、3.0 では黙って受け入れます。未知項目を拒否することが公開契約なら、明示的に有効化する必要があります。\n- **primitive への null と末尾 token**: 2.x で成功していた入力が 3.0 では失敗し得ます。例えば `int` への `{\"x\":null}` や、`{\"a\":1} {\"b\":2}` のように後ろに値が続く入力です。\n- **パッケージ**: 3.0.0 の databind は `tools.jackson.databind` パッケージです。設定コードは import から書き換えが必要です。\n\n## 注意\n- この表は「素の mapper」の既定値です。Spring Boot などのフレームワークが mapper を設定し直していることがあるので、製品では実際に使われる `ObjectMapper`/`JsonMapper`/`ObjectReader` を確認してください。Boot 4.0 は Jackson 3 の `JsonMapper` を自動構成し、`spring.jackson.use-jackson2-defaults` という互換用の設定もあります。\n- 2.x の挙動を残したい場合は、builder で3つを明示的に設定するのが確実です。ただし未知属性を受理するか拒否するかは、互換性の要件に合わせて決めてください。\n\n**根拠**: 両リリースタグの `DeserializationFeature` の enum 宣言を比較しました（[2.18.3](https://github.com/FasterXML/jackson-databind/blob/jackson-databind-2.18.3/src/main/java/com/fasterxml/jackson/databind/DeserializationFeature.java)、[3.0.0](https://github.com/FasterXML/jackson-databind/blob/jackson-databind-3.0.0/src/main/java/tools/jackson/databind/DeserializationFeature.java)、[移行ガイド](https://github.com/FasterXML/jackson/blob/main/jackson3/MIGRATING_TO_JACKSON_3.md)）。実際に mapper を動かしての確認はしていません。動作で確かめるなら、未知属性・明示 null・後続の JSON 値・正常な単一文書の4ケースを、各版の素の mapper と製品の入口の両方で比べる試験をおすすめします。",
+  "failure": null,
+  "tokens": 53588,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 12202,
+    "cache_read_input_tokens": 39578,
+    "output_tokens": 1798,
+    "output_tokens_details": {
+      "thinking_tokens": 295
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 12202,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1110,
+        "cache_read_input_tokens": 13884,
+        "cache_creation_input_tokens": 2163,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2163
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 17277,
+  "wall_ms": 17782,
+  "cost": 0.14153159999999998,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

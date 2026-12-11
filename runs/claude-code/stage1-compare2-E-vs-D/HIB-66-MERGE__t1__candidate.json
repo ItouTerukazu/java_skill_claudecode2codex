@@ -1,0 +1,62 @@
+{
+  "compare": "stage1-compare2-E-vs-D",
+  "case_id": "HIB-66-MERGE",
+  "trial": 1,
+  "arm": "candidate",
+  "arm_label": "D",
+  "revision": "arm-D@64d0950:a147e8f052cb",
+  "arm_tree_sha256": "a147e8f052cbe19a254860e886e9c3e6a6055e053b64bd229cdb249ba0d6ff38",
+  "prompt_sha256": "da1cb2956d7c8c4ca19b221cdf8c00928f520d9e9c4fe4e3849502873b72c395",
+  "session_id": "6abf1ad2-b16f-4042-a5e9-99db60fdfaa4",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": false,
+  "tool_uses": [],
+  "response": "**いいえ、再INSERTされません。Hibernate 6.6 からは `OptimisticLockException` が投げられます。**\n\n## 6.6 での変更点\n\n6.5 以前は、detached entity を `merge()` したときに DB に該当行がなければ（別トランザクションで削除済みでも）そのまま INSERT していました。これは楽観ロックのルールに反するため、6.6 で変わりました。\n\n今は「確実に detached だ」と判断できる entity で、かつ該当行がない場合は例外になります。\n\n- JPA API（`EntityManager.merge`）: `jakarta.persistence.OptimisticLockException`\n- 原因の例外: `org.hibernate.StaleObjectStateException`\n- Spring 経由: `ObjectOptimisticLockingFailureException` に変換されます（`JpaRepository.save()` で ID がセット済みの場合も同じです）\n\n## 例外になる条件\n\ndetached と判定されるのは、entity が次のどちらかを満たす場合です。\n\n| entity の状態 | 6.6 での `merge()` の結果（行が削除済みのとき） |\n|---|---|\n| `@GeneratedValue` の ID を持ち、ID が非 null | **例外** |\n| ラッパー型（`Long`/`Integer` など）の `@Version` を持ち、値が非 null | **例外** |\n| 割り当て ID で、`@Version` がないかプリミティブ型 | 新規か削除済みかを区別できないため、**従来どおり INSERT** |\n| ID が null | transient として扱われ、新しい ID で INSERT |\n\n質問のケース（生成 ID・detached・別トランザクションで削除済み）は 1 行目に当たるので、例外になります。\n\n## 再作成したい場合\n\n意図的に作り直すなら、ID（と version）を null にした新しいインスタンスを用意して `persist()` してください。ID は新しく採番されます。同じ生成 ID のまま戻すことは基本的にできません。\n\n```java\nFoo copy = new Foo();\ncopy.setName(detached.getName());\n// id / version はセットしない\nem.persist(copy);\n```\n\n6.5 以前の「削除済みなら再INSERT」という挙動に頼っていたコードは、6.6 への移行時に `OptimisticLockException` を処理するか、上のように明示的に再作成する形へ書き換える必要があります。\n\n出典は Hibernate ORM 6.6 Migration Guide の \"Merge versioned entity when row is deleted\" の項です。",
+  "failure": null,
+  "tokens": 11614,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 6054,
+    "cache_read_input_tokens": 3845,
+    "output_tokens": 1713,
+    "output_tokens_details": {
+      "thinking_tokens": 869
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 6054,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1713,
+        "cache_read_input_tokens": 3845,
+        "cache_creation_input_tokens": 6054,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 6054
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 17670,
+  "wall_ms": 18107,
+  "cost": 0.083469,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

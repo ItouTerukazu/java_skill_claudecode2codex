@@ -1,0 +1,93 @@
+{
+  "compare": "stage1-compare2-E-vs-D",
+  "case_id": "PGJ-42713-BATCH",
+  "trial": 1,
+  "arm": "baseline",
+  "arm_label": "E",
+  "revision": "arm-E@64d0950:c89e2e510323",
+  "arm_tree_sha256": "c89e2e510323b10ca1c6ebfd708b5c1ae7204060a08cdd891e65e4a4dc6211ce",
+  "prompt_sha256": "2d87e4e5f4973a30a5731cfee6c9b320391ed85485cd0d907ddfa6a20eb81de2",
+  "session_id": "d021861e-cc4d-47cf-a507-7ba557100953",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "pgJDBC 42.7.13 reWriteBatchedInserts有効、extended protocol、1行あたりbind 1個/4個、capなし。128行上限は適用されるか？"
+      }
+    },
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "references/implementation-deltas/**/*",
+        "path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation"
+      }
+    },
+    {
+      "name": "Grep",
+      "input": {
+        "pattern": "(?i)rewrite|128|pgjdbc",
+        "path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation",
+        "output_mode": "content"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\pgjdbc.md",
+        "offset": 16,
+        "limit": 6
+      }
+    }
+  ],
+  "response": "**結論：128行の上限は適用されません。** 1行あたりの最大行数は、1 bind/行なら **32768行**、4 bind/行なら **8192行** です。\n\n**理由（PR #4207、42.7.13で修正）**\n- 以前の固定128行上限は廃止されました。代わりに bind数とprotocol上限をもとに分割します。\n- extended protocol の場合の計算は次のとおりです。\n  1. `65535 / 1行あたりのbind数` と、行上限（cap）のうち小さい方を取ります。\n  2. その値を2の累乗に切り下げます。\n  3. 実装上の上限は32768です。\n- 具体的な値：\n  - 1 bind/行：65535 → 2の累乗に切り下げて **32768**\n  - 4 bind/行：65535/4 = 16383 → 2の累乗に切り下げて **8192**\n- 「capなし」は `reWriteBatchedInsertsSize` を指定しないか、`0` にした状態です。正の値を指定すると上限になります。たとえば `cap=1000` なら最大512行です。\n\n**注意点**\n- 上の値はあくまで最大値です。毎回のbatchがこの行数で送られるとは限りません。\n- bindのない行は、未指定なら1024行になります。simple query mode ではbind数による上限の扱いが異なるため、今回の計算はそのまま当てはまりません。\n- 古い版にあった「bindなしで256行以上だと例外になる」不具合も、42.7.13で直っています。\n\n根拠は [PR #4207](https://github.com/pgjdbc/pgjdbc/pull/4207) と、REL42.7.13 の `PgPreparedStatement` / `DeepBatchedInsertStatementTest` です。今回は手元のリファレンスで確認しただけで、実際のDBでは試していません。本番で行数を当てにする場合は、0/1/4 bind、128/256の境界、capの有無の組み合わせで、生成されるstatement数、実際に入った行数、更新件数を確かめてください。性能がどれだけ上がるかは、計測しないと言えません。",
+  "failure": null,
+  "tokens": 56700,
+  "usage": {
+    "input_tokens": 10,
+    "cache_creation_input_tokens": 13242,
+    "cache_read_input_tokens": 41866,
+    "output_tokens": 1582,
+    "output_tokens_details": {
+      "thinking_tokens": 281
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13242,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 804,
+        "cache_read_input_tokens": 16210,
+        "cache_creation_input_tokens": 877,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 877
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 16960,
+  "wall_ms": 17582,
+  "cost": 0.14598919999999999,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

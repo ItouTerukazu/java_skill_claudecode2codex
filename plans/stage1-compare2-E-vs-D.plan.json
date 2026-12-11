@@ -676,8 +676,8 @@
   "results_template": {
     "conditions": {
       "model": "claude-opus-5-5",
-      "host": "Claude Code 2.1.266 (claude -p, Windows 11)",
-      "evaluator": "codex-cli 0.163.0 / gpt-6.2-astra / grading-prompt r1",
+      "host": "Claude Code 2.1.345 (claude -p, Windows 11; built-in plugins off)",
+      "evaluator": "codex-cli 0.177.0-alpha.2.1 (Codex app bundled) / gpt-6.2-astra / grading-prompt r1",
       "budget": "answer effort=high; grader reasoning=high",
       "external_access": "none: tools=Read,Glob,Grep,Skill; no Bash/WebFetch/WebSearch/MCP",
       "prompt_template": "bare case prompt, no wrapper (r1)",

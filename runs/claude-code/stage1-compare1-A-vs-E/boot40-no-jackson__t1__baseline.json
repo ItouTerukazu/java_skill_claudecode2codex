@@ -1,0 +1,67 @@
+{
+  "compare": "stage1-compare1-A-vs-E",
+  "case_id": "boot40-no-jackson",
+  "trial": 1,
+  "arm": "baseline",
+  "arm_label": "A",
+  "revision": "arm-A@64d0950:1e599a67151d",
+  "arm_tree_sha256": "1e599a67151d03f2b92bf27b67c75d54f49d401e2b3753129e2c618ecd4aada9",
+  "prompt_sha256": "429387321db79ff672e24b5a082476458121af7fe2ab70f10862a347cd03795c",
+  "session_id": "93656b2c-2d6b-409a-bfe8-9fe7e97f5381",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [],
+  "tool_errors": [],
+  "java_skill_listed": false,
+  "skill_invoked": false,
+  "tool_uses": [
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/*"
+      }
+    }
+  ],
+  "response": "Spring Boot 4.0 で Jackson を入れずに、Gson だけで JSON を扱う構成です。作業ディレクトリが空なので、設定とコードの例を示します。\n\n## 1. 依存関係(Jackson を除外して Gson を追加)\n\nBoot 4.0 では starter がモジュールごとに分かれています。`spring-boot-starter-webmvc` は Jackson(Jackson 3)を推移的に取り込むので、これを除外して `spring-boot-starter-gson` を追加します。\n\n**Gradle (Kotlin DSL)**\n```kotlin\nplugins {\n    java\n    id(\"org.springframework.boot\") version \"4.0.0\"\n    id(\"io.spring.dependency-management\") version \"1.1.7\"\n}\n\ndependencies {\n    implementation(\"org.springframework.boot:spring-boot-starter-webmvc\") {\n        exclude(group = \"org.springframework.boot\", module = \"spring-boot-starter-jackson\")\n    }\n    implementation(\"org.springframework.boot:spring-boot-starter-gson\")\n\n    testImplementation(\"org.springframework.boot:spring-boot-starter-webmvc-test\") {\n        exclude(group = \"org.springframework.boot\", module = \"spring-boot-starter-jackson\")\n    }\n}\n\n// 推移的に入り込む Jackson をまとめて排除する\nconfigurations.all {\n    exclude(group = \"tools.jackson.core\")          // Jackson 3\n    exclude(group = \"com.fasterxml.jackson.core\")  // Jackson 2(databind / core のみ。annotations は除外しない)\n}\n```\n\n**Maven**\n```xml\n<dependency>\n  <groupId>org.springframework.boot</groupId>\n  <artifactId>spring-boot-starter-webmvc</artifactId>\n  <exclusions>\n    <exclusion>\n      <groupId>org.springframework.boot</groupId>\n      <artifactId>spring-boot-starter-jackson</artifactId>\n    </exclusion>\n  </exclusions>\n</dependency>\n<dependency>\n  <groupId>org.springframework.boot</groupId>\n  <artifactId>spring-boot-starter-gson</artifactId>\n</dependency>\n```\n\nクラスパスに Jackson がなく Gson がある場合、自動構成が `GsonHttpMessageConverter` を登録します。`@RestController` と `RestClient` の JSON 変換は、どちらも Gson で行われます。\n\n## 2. application.yml\n\n```yaml\nspring:\n  http:\n    converters:\n      preferred-json-mapper: gson   # Jackson が混入した場合の保険\n  gson:\n    serialize-nulls: false\n    pretty-printing: false\n    date-format: \"yyyy-MM-dd'T'HH:mm:ss\"\n    field-naming-policy: identity   # LOWER_CASE_WITH_UNDERSCORES など\n    disable-html-escaping: true\n```\n\n## 3. カスタマイズ(`GsonBuilderCustomizer`)\n\nGson は `java.time` を標準でサポートしていません。`LocalDate` などを使う場合は、TypeAdapter を登録してください。\n\n```java\nimport com.google.gson.*;\nimport org.springframework.boot.gson.autoconfigure.GsonBuilderCustomizer;\nimport org.springframework.context.annotation.*;\nimport java.time.LocalDate;\n\n@Configuration\nclass GsonConfig {\n    @Bean\n    GsonBuilderCustomizer javaTimeAdapters() {\n        return builder -> builder.registerTypeAdapter(LocalDate.class,\n            (JsonSerializer<LocalDate>) (src, t, ctx) -> new JsonPrimitive(src.toString()));\n        // デシリアライズ側も JsonDeserializer<LocalDate> を同様に登録する\n    }\n}\n```\n\n## 4. コントローラ(Gson のアノテーションを使う)\n\n```java\nimport com.google.gson.annotations.SerializedName;\nimport org.springframework.web.bind.annotation.*;\n\nrecord User(@SerializedName(\"user_id\") long id, String name) {}\n\n@RestController\n@RequestMapping(\"/users\")\nclass UserController {\n    @GetMapping(\"/{id}\")\n    User get(@PathVariable long id) { return new User(id, \"Taro\"); }\n\n    @PostMapping\n    User create(@RequestBody User user) { return user; }\n}\n```\n\n`@JsonProperty` や `@JsonIgnore` は使えません。代わりに `@SerializedName` と `@Expose`(または `transient`)を使います。\n\n## 5. テスト\n\n`@JsonTest` と `GsonTester` を使うと、Gson だけでシリアライズのテストができます。\n\n```java\n@JsonTest\nclass UserJsonTest {\n    @Autowired GsonTester<User> json;\n\n    @Test\n    void serialize() throws Exception {\n        assertThat(json.write(new User(1, \"Taro\")))\n            .extractingJsonPathNumberValue(\"$.user_id\").isEqualTo(1);\n    }\n}\n```\n\n## 注意点\n\n- **Actuator**:エンドポイントのレスポンスは Jackson を前提にしています。完全に Jackson を排除したい場合は Actuator を入れないか、Jackson なしで動くことを個別に確認してください。\n- **Jackson が残っていないかの確認**:`./gradlew dependencies --configuration runtimeClasspath`(Maven なら `mvn dependency:tree`)の出力に `jackson` が含まれないことを確認してください。\n- **WebFlux**:Gson を使う場合は WebMVC 構成をおすすめします。\n- **未確認の点**:このプロパティ名とパッケージ名は Boot 4.0 時点の私の知識に基づいており、手元のバージョンでは検証していません。コンパイルエラーやプロパティ未認識の警告が出た場合は、使用中のバージョンのリファレンスと照合してください。\n\n必要であれば、この構成で動く最小プロジェクト(Gradle か Maven かをご指定ください)をこのディレクトリに作成します。",
+  "failure": null,
+  "tokens": 23076,
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6001,
+    "cache_read_input_tokens": 13553,
+    "output_tokens": 3518,
+    "output_tokens_details": {
+      "thinking_tokens": 1411
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 6001,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 3388,
+        "cache_read_input_tokens": 9708,
+        "cache_creation_input_tokens": 138,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 138
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 31624,
+  "wall_ms": 32155,
+  "cost": 0.1210946,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

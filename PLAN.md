@@ -32,7 +32,10 @@
 - `claude -p --setting-sources project --strict-mcp-config --plugin-dir <構成D> --tools Read,Glob,Grep,Skill` で、スキル `java-implementation:java-implementation` が発見された。利用者のスキル（~/.claude/skills）とMCPは読み込まれなかった。
 - 同梱スキル（deep-research、dataviz、claude-api など）と builtin の plugin-authoring は残る。全構成で共通なので比較には影響しないが、記録しておく。
 - `--bare` は API キー認証専用のため使えない（この環境は OAuth）。
-- **CLI の認証が切れていて（`claude auth status` が loggedIn: false）、回答の実行は未確認。** 1課題での起動確認は再ログイン後に行う。
+- 再ログイン時に Claude Code が 2.1.345 に更新された。設定の host は 2.1.345 に固定し、`tools/run-answers.mjs` は実行前と各セッションで版を照合する。
+- 起動確認（SF-62-DI、段階1の12件外、構成E・D）の1回目は無効とした（`runs/claude-code/stage0-check-invalid/`）。スキルは起動したが、プラグインが作業ディレクトリ外にあるため参照ファイルの Read がすべて拒否され、SKILL.md しか読めていなかった。また組み込みプラグイン（agents-md、plugin-authoring など）の読込が実行ごとに違った。
+- `--add-dir <プラグイン>` と `--settings '{"enabledPlugins":{"cc-plugin-*@builtin":false}}'` で修正し、2回目（`runs/claude-code/stage0-check/`）は構成E・Dともスキルを起動、Evidence Delta を読み、Read の拒否0件、読み込まれたプラグインは対象スキルのみ。1件あたり約30〜35秒、約0.16〜0.19 USD。
+- 自動メモリの保存先は作業ディレクトリごとに作られる。作業ディレクトリは毎回新しいので、前の回答の記憶は引き継がれない。
 
 ### Codex（採点ホスト）
 
@@ -40,14 +43,24 @@
 - ただし `--ignore-user-config` でも `~/.codex/AGENTS.md` と導入済みプラグインのスキル（pages、sites、work-pets など）が読み込まれた。採点を隔離するには、空の専用 CODEX_HOME を用意し、そこで利用者自身が `codex login` する必要がある。
 - `--ignore-user-config` では config.toml のモデル指定も外れるため、`-m` と推論設定を明示する。
 
+- `gpt-6.2-astra` は PATH 上の codex-cli 0.163.0 では使えない（ChatGPT アカウントでは `model_not_found`）。Codex アプリ同梱の CLI（codex-cli 0.177.0-alpha.2.1）では応答した。採点にはアプリ同梱の CLI を使う。`gpt-6.1-terra` は 0.163.0 で応答した。
+
+## モデル構成（2026-12-11 伊藤指定）
+
+| 回 | 回答モデル（Claude Code / Codex） | 採点モデル（Claude Code / Codex） |
+| --- | --- | --- |
+| 第1回 | `claude-opus-5-5` / `gpt-6.2-astra` | `claude-opus-5-5` / `gpt-6.2-astra` |
+| 第2回 | `claude-sonnet-5-5` / `gpt-6.1-terra` | `claude-opus-5-5` / `gpt-6.2-astra`（第1回と同一） |
+
+第2回は採点側を固定するため、回答モデルの違いだけを比べられる。回ごとに settings・plans・runs・results を分け、採点ホストには回答モデル名も伏せる。
+
 ## 未決事項
 
-1. Claude Code CLI の再ログイン（利用者が実行）。
-2. 採点用の専用 CODEX_HOME の場所と、そこでのログイン（利用者が実行）。
-3. 回答モデルと推論設定。設定案は Claude Opus 5.5（`claude-opus-5-5`）、effort=high。
-4. 採点モデルと推論設定。設定案は gpt-6.2-astra（現在の config.toml の値）、reasoning=high。
-5. 反復数（設定案は計画どおり3）。
-6. 段階1の12件。案は `settings/stage1-selection.json`。
-7. 構成Eの切り出し範囲（上記の残存参照を含めて妥当か）。
-8. 判定基準の数値（計画の提案値のまま確定するか）。
-9. 回答時のツール制限。案は Read/Glob/Grep/Skill のみ（Bash・Web・MCP なし）。スキルなしの構成Aでも同じツールを与える。
+1. 採点用の専用 CODEX_HOME の場所と、そこでのログイン（利用者が実行）。
+2. 推論設定（設定案は回答・採点とも high）。
+3. 第2回の範囲（段階1のみか、段階2まで行うか）。
+4. 反復数（設定案は計画どおり3）。
+5. 段階1の12件。案は `settings/stage1-selection.json`。
+6. 構成Eの切り出し範囲（上記の残存参照を含めて妥当か）。
+7. 判定基準の数値（計画の提案値のまま確定するか）。
+8. 回答時のツール制限。案は Read/Glob/Grep/Skill のみ（Bash・Web・MCP なし）。スキルなしの構成Aでも同じツールを与える。

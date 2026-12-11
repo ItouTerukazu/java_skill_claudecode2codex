@@ -1,0 +1,104 @@
+{
+  "compare": "stage1-compare2-E-vs-D",
+  "case_id": "pgjdbc-version-unknown",
+  "trial": 1,
+  "arm": "candidate",
+  "arm_label": "D",
+  "revision": "arm-D@64d0950:a147e8f052cb",
+  "arm_tree_sha256": "a147e8f052cbe19a254860e886e9c3e6a6055e053b64bd229cdb249ba0d6ff38",
+  "prompt_sha256": "ab4e6e8d02dedc14efee41771041b5517f9714efc234cee409ca47e88b059cbf",
+  "session_id": "05f0b85a-559e-4f50-81b6-62a5aa80804d",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "JDBC stream書込があるがPostgreSQLかどうかもdriver版も不明。"
+      }
+    },
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/*"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\D\\java-implementation\\skills\\java-implementation\\references\\domain-jdbc.md"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\D\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\README.md"
+      }
+    },
+    {
+      "name": "Grep",
+      "input": {
+        "pattern": "^#|stream|Stream|発動|適用",
+        "path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\D\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\pgjdbc.md",
+        "output_mode": "content"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\D\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\pgjdbc.md",
+        "offset": 45,
+        "limit": 5
+      }
+    }
+  ],
+  "response": "現時点では、問題のある組み合わせかどうか判断できません。作業ディレクトリが空で、コードも依存定義も見当たりませんでした。DB製品もドライバ版もわからないため、影響の有無は「なし」ではなく「未確認」として扱ってください。\n\n## 確認が必要な理由\n\n手元の資料で関係しそうなのは、PostgreSQL公式JDBCドライバ(pgJDBC)の既知の脆弱性 CVE-2026-107315 だけです。次の3つが全部当てはまる場合に影響があります。\n\n1. DBが PostgreSQL で、ドライバが pgJDBC\n2. 実行時に使われている版が 42.7.4〜42.7.13\n3. 長さを指定してbinary/stream/LOBを書き込んでいる(例: `setBinaryStream(i, in, length)`)\n\n旧版では、実データが指定した長さより短いと、埋め草(padding)部分に別の情報が混入する可能性があります。42.7.14 でゼロ埋めに修正されました。\n\n## 確認手順\n\n**1. DB製品とドライバ版(実際に読み込まれているもの)**\n\npom.xml や build.gradle の宣言は手がかりにすぎません。shadingやアプリサーバ側のjar、複数jarの混在で、実際に使われる版がずれることがあります。確実なのは実行時の値を取ることです。\n\n```java\ntry (Connection c = dataSource.getConnection()) {\n    DatabaseMetaData md = c.getMetaData();\n    log.info(\"db={} {} / driver={} {}\",\n        md.getDatabaseProductName(), md.getDatabaseProductVersion(),\n        md.getDriverName(), md.getDriverVersion());\n}\n// pgJDBCの場合、どのjarから読み込まれたか\n// org.postgresql.Driver.class.getProtectionDomain().getCodeSource().getLocation()\n```\n\n補助的な手がかりもあります。\n- JDBC URLが `jdbc:postgresql:` で始まるか\n- `mvn dependency:tree` または `gradle dependencies` の解決結果\n- 配布物の `lib/` やコンテナイメージに入っている `postgresql-*.jar`\n\n**2. 書き込み箇所の洗い出し**\n\n次の正規表現でコードを検索してください。\n\n```\nsetBinaryStream|setAsciiStream|setCharacterStream|setBlob|setClob|updateBinaryStream|LargeObjectManager\n```\n\n長さ引数付きの呼び出しかどうか、その長さが実際のバイト数と必ず一致するかを確認します。\n\n## 判定と対応\n\n| 確認結果 | 対応 |\n| --- | --- |\n| PostgreSQL、pgJDBC 42.7.4〜42.7.13、長さ指定あり | 影響あり。修正版の最新へ更新します。42.7.15 に上げる場合、`sslmode` を省略しているとTLS設定の扱いが厳しくなっているので合わせて確認します。宣言した長さと実バイト数を照合し、不一致は拒否します。保存済みデータの影響調査は、承認を得たDB管理者と行います。 |\n| PostgreSQL、42.7.3以下 または 42.7.14以上 | このCVEは対象外です。それでも長さの照合はしておきます。 |\n| PostgreSQL以外 | pgJDBCの情報は当てはまりません。そのドライバの公式資料で確認します。 |\n| 不明のまま | 安全とは判定しません。 |\n\n版に関係なく、次の2点は必要です。\n- **長さ照合:** 宣言長と実バイト数を書き込み前に照合します。短い入力をそのまま渡すとどうなるかは、ドライバによって異なります。\n- **保存済みデータ:** ドライバを更新しても、すでに保存された値の正しさや機密性は元に戻りません。\n\n試験は機密を含まないテストデータで行い、長さ一致と不足の両方について、保存された長さと内容を期待値と比べてください。実運用データを取り出したり、旧版で漏えいを再現したりはしないでください。\n\n## 今回やったこと/やっていないこと\n\n- 実施: pgJDBCの差分資料のうち、stream書込に関係する項目だけを参照しました。\n- 未実施: 対象コードの確認、ビルド、実DBでの試験。\n\n対象プロジェクトのパスを教えてもらえれば、依存の解決結果と書き込み箇所をこちらで調べて判定を絞り込みます。",
+  "failure": null,
+  "tokens": 75722,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 13633,
+    "cache_read_input_tokens": 58326,
+    "output_tokens": 3751,
+    "output_tokens_details": {
+      "thinking_tokens": 1501
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13633,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2556,
+        "cache_read_input_tokens": 16593,
+        "cache_creation_input_tokens": 885,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 885
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 37469,
+  "wall_ms": 38024,
+  "cost": 0.1957972,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

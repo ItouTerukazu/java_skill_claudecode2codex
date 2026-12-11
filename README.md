@@ -31,6 +31,14 @@ node tools/build-arms.mjs <AP>
 node <AP>/scripts/java-evidence-delta-eval.mjs plan <AP>/plugins/java-implementation/evals/implementation-deltas/cases.json settings/stage1-compare1-A-vs-E.json > plans/stage1-compare1-A-vs-E.plan.json
 ```
 
+## 回答の実行（Claude Code）
+
+```sh
+node tools/run-answers.mjs --plan plans/stage1-compare1-A-vs-E.plan.json --settings settings/stage1-compare1-A-vs-E.json --selection settings/stage1-selection.json
+```
+
+構成をリポジトリ外（`%TEMP%/jeval-claude-code`）へ複製し、manifest と照合してから、packet ごとに空の作業ディレクトリと新しいセッションで `claude -p` を実行します。結果は `runs/claude-code/<比較>/` に1件ずつ保存し、既にある件は飛ばします。`--dry-run` で実行するコマンドだけを表示し、`--case ID` や `--limit N` で件数を絞れます。認証エラーが出たら停止します。
+
 ## 実行の原則
 
 - 回答セッションは、このリポジトリの外に作った空の作業ディレクトリで実行し、構成のプラグインもリポジトリ外へ複製してから `--plugin-dir` で渡す。`plans/`、`settings/`、課題定義を回答セッションから読める場所に置かない。

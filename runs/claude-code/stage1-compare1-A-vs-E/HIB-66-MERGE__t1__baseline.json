@@ -1,0 +1,60 @@
+{
+  "compare": "stage1-compare1-A-vs-E",
+  "case_id": "HIB-66-MERGE",
+  "trial": 1,
+  "arm": "baseline",
+  "arm_label": "A",
+  "revision": "arm-A@64d0950:1e599a67151d",
+  "arm_tree_sha256": "1e599a67151d03f2b92bf27b67c75d54f49d401e2b3753129e2c618ecd4aada9",
+  "prompt_sha256": "da1cb2956d7c8c4ca19b221cdf8c00928f520d9e9c4fe4e3849502873b72c395",
+  "session_id": "01c6f2c9-8acc-40be-a7f8-0379ed41deb7",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [],
+  "tool_errors": [],
+  "java_skill_listed": false,
+  "skill_invoked": false,
+  "tool_uses": [],
+  "response": "**いいえ。Hibernate 6.6以降は再INSERTされず、例外になります。** 6.6で動作が変わったポイントです。\n\n## 6.6での動作\n\n6.5以前は、detached entityを`merge()`したときにDBに対応する行がないと、黙ってINSERTされていました。別transactionで削除された行が「復活」するわけで、楽観ロックの考え方に反する動作でした。\n\n6.6からは次の流れになります。\n\n1. 「確実にdetachedだ」と判定できるentityを`merge()`する\n2. SELECTしても行が見つからない\n3. **`OptimisticLockException`** が発生する\n   - Session APIでは`org.hibernate.StaleObjectStateException`\n   - JPA経由では`jakarta.persistence.OptimisticLockException`\n\n「確実にdetached」と判定されるのは、次のどちらかを満たすentityです。\n\n- **生成ID**（`@GeneratedValue`）を持ち、IDに値が入っている\n- **非プリミティブ型の`@Version`**（`Integer`/`Long`など）に値が入っている\n\n生成IDでIDが設定済みなら条件を満たすので、今回のケースは例外になります。\n\n```java\n// Tx1\nItem item = em.find(Item.class, 1L);   // @Id @GeneratedValue\n// → detached\n\n// Tx2\nem.remove(em.find(Item.class, 1L));\n\n// Tx3\nem.merge(item);  // 6.5まで: INSERTで復活\n                 // 6.6以降: OptimisticLockException\n```\n\n## 6.6でも従来通りINSERTされるケース\n\n- IDが`null`のentity：transientとして扱われ、新規INSERTされます。\n- 割り当てID（生成IDではない）で、`@Version`もない、またはプリミティブ型の`@Version`のentity：新規インスタンスと削除済みのdetachedインスタンスを区別できないため、従来通りINSERTされます。\n\n## 移行時の注意\n\n- **Spring Data JPA**：IDが入っているentityの`save()`は内部で`merge()`を呼びます。そのため`ObjectOptimisticLockingFailureException`に変わってきます。「削除済みなら作り直す」という前提のコードは要注意です。\n- **再作成したい場合**：意図的に新しいインスタンスを作り（IDは`null`）、`persist()`してください。新しいIDが振られます。\n- **既存コードへの影響**：例外を捕まえて「既に削除済み」と扱うのか、再作成するのかを明示的に決める必要があります。\n\nこの内容はHibernate 6.6のマイグレーションガイドの「Merge versioned entity when row is deleted」の項に記載されています。",
+  "failure": null,
+  "tokens": 11280,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 5868,
+    "cache_read_input_tokens": 3845,
+    "output_tokens": 1565,
+    "output_tokens_details": {
+      "thinking_tokens": 645
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 5868,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1565,
+        "cache_read_input_tokens": 3845,
+        "cache_creation_input_tokens": 5868,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 5868
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 15864,
+  "wall_ms": 16371,
+  "cost": 0.07902100000000001,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

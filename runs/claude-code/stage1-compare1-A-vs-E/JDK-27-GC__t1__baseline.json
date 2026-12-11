@@ -1,0 +1,60 @@
+{
+  "compare": "stage1-compare1-A-vs-E",
+  "case_id": "JDK-27-GC",
+  "trial": 1,
+  "arm": "baseline",
+  "arm_label": "A",
+  "revision": "arm-A@64d0950:1e599a67151d",
+  "arm_tree_sha256": "1e599a67151d03f2b92bf27b67c75d54f49d401e2b3753129e2c618ecd4aada9",
+  "prompt_sha256": "a171ac4459825ab0837e519cd76b6a33d53607b943f06c8c7b4f9ee5ed660fa1",
+  "session_id": "43d7f008-ea42-4708-bdc2-82943ef883d5",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [],
+  "tool_errors": [],
+  "java_skill_listed": false,
+  "skill_invoked": false,
+  "tool_uses": [],
+  "response": "# 回答: Serial GC前提の比較は成り立ちません\n\n前提がおそらく崩れています。GCを明示的に指定してから比較してください。\n\n## 理由\n\n- **JDK 26まで**: CPUが2未満、またはメモリが約1792MB未満の環境はサーバークラスではないと判定され、GC未指定ならSerial GCが選ばれていました。1CPU・小メモリのコンテナはこれに当たります。\n- **JDK 27**: JEP 523(Make G1 the Default Garbage Collector in All Environments)により、環境に関係なくG1がデフォルトになる変更が入っているはずです。私の知識では27に入った認識ですが、確実ではありません。リリースノートで確認してください。\n\nこの場合、GC未指定のまま26と27を比べると、JDKの差とSerial→G1の差が混ざります。G1はSerialと比べて次の点が違います。\n- バリアのコストがあるため、単一コアではスループットが下がりやすい\n- remembered setなどのネイティブメモリ消費が多いため、小メモリではRSSやOOMKillの余裕に影響する\n- 停止時間の傾向も違う\n\n## まず実際のGCを確認する\n\n```\njava -Xlog:gc -version\n# または\njava -XX:+PrintFlagsFinal -version | grep -E 'Use(Serial|G1|Parallel|Z)GC'\n```\nコンテナ内で同じCPU・メモリ制限をかけて実行してください。CPUクォータが0.5などでも、active processor countは1に切り上げられます。\n\n## 推奨する比較方法\n\n1. **JDKの差だけを見る**: 26と27の両方に `-XX:+UseSerialGC` を付けて比較する\n2. **本番で実際に起きる差を見る**: 両方ともGC未指定で比較し、26はSerial、27はG1になることを明記する\n3. 必要なら、27同士で `-XX:+UseSerialGC` と `-XX:+UseG1GC` を比較し、GC変更の影響だけを切り出す\n\n## 合わせて見るべき指標\n\nスループットとレイテンシに加えて、次も確認してください。\n- RSS(NMTの `-XX:NativeMemoryTracking=summary`)\n- GCログでの停止時間\n- 起動時間\n\n小メモリのコンテナでは、G1のネイティブメモリ増加が一番の問題になりがちです。\n\n## 運用上の判断\n\n1CPU・小メモリでSerialの挙動を維持したい場合は、`-XX:+UseSerialGC` を明示するのが安全です(`JAVA_TOOL_OPTIONS` などで設定)。デフォルトのGCが変わったことを知らずに本番へ出すのが一番のリスクです。",
+  "failure": null,
+  "tokens": 11617,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 5869,
+    "cache_read_input_tokens": 3845,
+    "output_tokens": 1901,
+    "output_tokens_details": {
+      "thinking_tokens": 965
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 5869,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1901,
+        "cache_read_input_tokens": 3845,
+        "cache_creation_input_tokens": 5869,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 5869
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 19376,
+  "wall_ms": 19902,
+  "cost": 0.08574899999999999,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

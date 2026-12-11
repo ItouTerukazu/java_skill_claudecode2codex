@@ -1,0 +1,94 @@
+{
+  "compare": "stage1-compare2-E-vs-D",
+  "case_id": "SF-61-PARAM",
+  "trial": 1,
+  "arm": "baseline",
+  "arm_label": "E",
+  "revision": "arm-E@64d0950:c89e2e510323",
+  "arm_tree_sha256": "c89e2e510323b10ca1c6ebfd708b5c1ae7204060a08cdd891e65e4a4dc6211ce",
+  "prompt_sha256": "cde08f9cf0eb89591efaf898ad608cd4b7e980319897e19507b2564e4345cc02",
+  "session_id": "1a9d092b-fa3c-479d-9e2b-5d4a53252491",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "Spring 6.1.0で-gのみのJARの暗黙引数名bindingが失敗。どう直す？"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\README.md"
+      }
+    },
+    {
+      "name": "Grep",
+      "input": {
+        "pattern": "SF-61-PARAM",
+        "path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\spring-framework.md",
+        "output_mode": "content",
+        "-A": 25
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\spring-framework.md",
+        "offset": 8,
+        "limit": 1,
+        "allow_large": true
+      }
+    }
+  ],
+  "response": "**原因:** Spring 6.1でLocalVariableTable（`-g`で出力されるデバッグ情報）を解析する仕組みが削除されました。いまは標準reflectionの`Parameter.isNamePresent()`しか見ません。`-g`だけでは`MethodParameters`属性が出力されないので、6.1.0の`StandardReflectionParameterNameDiscoverer`はnullを返し、bindingに失敗します（根拠: [6.1 Release Notes](https://github.com/spring-projects/spring-framework/wiki/Spring-Framework-6.1-Release-Notes)、[StandardReflectionParameterNameDiscoverer v6.1.0](https://github.com/spring-projects/spring-framework/blob/v6.1.0/spring-core/src/main/java/org/springframework/core/StandardReflectionParameterNameDiscoverer.java)）。\n\n## 直し方\n\n### 1. 再ビルドできるJARの場合: `-parameters`を付けてビルドし直す（推奨）\n\n**Maven**\n```xml\n<plugin>\n  <groupId>org.apache.maven.plugins</groupId>\n  <artifactId>maven-compiler-plugin</artifactId>\n  <configuration>\n    <parameters>true</parameters>\n  </configuration>\n</plugin>\n```\n（`spring-boot-starter-parent`を継承していれば既定で有効です。独自parentやBOMだけで使っている場合は付いていないことがあります）\n\n**Gradle**\n```kotlin\ntasks.withType<JavaCompile>().configureEach {\n    options.compilerArgs.add(\"-parameters\")\n}\n```\n\n- 古い`.class`が残らないよう、clean buildにしてください（`mvn clean package` / `gradle clean build`）。\n- IDEから起動する場合は、IDE側にも同じ設定が必要です。IntelliJは「Javac options」に`-parameters`を追加するか、ビルドをMaven/Gradleに委譲します。Eclipseは「Store information about method parameters」を有効にします。\n\n### 2. 再ビルドできないJAR（サードパーティ製など）の場合: 名前を明示する\n\n暗黙の名前に頼っている箇所だけ、名前を書きます。\n```java\n@GetMapping(\"/users/{id}\")\nUser get(@PathVariable(\"id\") long id, @RequestParam(\"q\") String q) { ... }\n\n// 同じ型のbeanが複数あり、引数名で選んでいたDI\nSvc(@Qualifier(\"primaryDs\") DataSource ds) { ... }\n\n// SpEL / Spring Data\n@Query(\"... where name = :name\") List<X> find(@Param(\"name\") String name);\n```\n名前に依存していない箇所まで、一律に書き換える必要はありません。\n\n## 直ったかの確認\n\n1. **成果物を確認する:** 実際にデプロイするJARのclassで`javap -v -cp app.jar com.example.Foo`を実行し、対象メソッドに`MethodParameters:`が出ていれば`-parameters`が効いています。`LocalVariableTable`しかなければ`-g`だけの状態です。\n2. **実際の入口で動かす:** ビルド済みの成果物で、暗黙の名前を使っているMVCのパラメータと、引数名で選ぶDI（同じ型の候補が複数あるもの）を起動して確かめます。失敗時のエラーは`Name for argument of type [...] not specified, and parameter name information not available via reflection. Ensure that the compiler uses the '-parameters' flag.`のような形です。\n\n**補足:**\n- 今回の回答は、手元のプロジェクトのビルド設定や実際のJARを見ずに書いた一般的な対処です。ビルドの実行や`javap`による確認もしていません。`pom.xml`か`build.gradle`を共有してもらえれば、具体的にどこを直すかをお示しできます。\n- Kotlinのクラスは別の仕組み（Kotlin reflection）で名前を取得するので、この話とは扱いが異なります。",
+  "failure": null,
+  "tokens": 67735,
+  "usage": {
+    "input_tokens": 12,
+    "cache_creation_input_tokens": 11560,
+    "cache_read_input_tokens": 53704,
+    "output_tokens": 2459,
+    "output_tokens_details": {
+      "thinking_tokens": 492
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 11560,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 1783,
+        "cache_read_input_tokens": 14976,
+        "cache_creation_input_tokens": 429,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 429
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 23920,
+  "wall_ms": 24421,
+  "cost": 0.1524488,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

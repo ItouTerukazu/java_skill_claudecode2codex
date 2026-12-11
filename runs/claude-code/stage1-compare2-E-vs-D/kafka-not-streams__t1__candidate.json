@@ -1,0 +1,69 @@
+{
+  "compare": "stage1-compare2-E-vs-D",
+  "case_id": "kafka-not-streams",
+  "trial": 1,
+  "arm": "candidate",
+  "arm_label": "D",
+  "revision": "arm-D@64d0950:a147e8f052cb",
+  "arm_tree_sha256": "a147e8f052cbe19a254860e886e9c3e6a6055e053b64bd229cdb249ba0d6ff38",
+  "prompt_sha256": "660c3f1ef583df496c92dede5980f0fa4d839b54f9ed83555f2ebc62ee77d386",
+  "session_id": "ac3270e5-f9ea-4676-8de3-f8f74a478b12",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": false,
+  "tool_uses": [
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/*"
+      }
+    }
+  ],
+  "response": "前提条件（Kafka 3.9 broker、素の `KafkaConsumer`、Kafka Streamsは使っていない）は把握しました。ただ、何についての質問なのかがメッセージに書かれていません。作業ディレクトリも空で、参照できるコードもありません。\n\n何をしたいか教えてください。たとえば次のような内容です。\n\n- **リバランス関連**: 頻発する、`max.poll.interval.ms` 超過、`CooperativeStickyAssignor` への移行、静的メンバーシップ（`group.instance.id`）\n- **新しいコンシューマーグループプロトコル（KIP-848）**: 3.9 brokerで `group.protocol=consumer` を使えるか、使うべきか\n- **オフセットコミットと処理の保証**: at-least-once の実装、手動コミット、重複や欠損の対策\n- **実装や修正**: 既存のコンシューマーコードのレビュー、書き直し、新規作成\n- **性能**: スループットや遅延の調整、`fetch.*` や `max.poll.records` などの設定\n\nあわせて、client（`kafka-clients`）のバージョン、JDKのバージョン、関係するコードや設定、エラーログがあれば貼ってください。それに合わせて具体的に答えます。",
+  "failure": null,
+  "tokens": 20715,
+  "usage": {
+    "input_tokens": 4,
+    "cache_creation_input_tokens": 6218,
+    "cache_read_input_tokens": 13729,
+    "output_tokens": 764,
+    "output_tokens_details": {
+      "thinking_tokens": 276
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 6218,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 593,
+        "cache_read_input_tokens": 9884,
+        "cache_creation_input_tokens": 179,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 179
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 8762,
+  "wall_ms": 9485,
+  "cost": 0.0677858,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

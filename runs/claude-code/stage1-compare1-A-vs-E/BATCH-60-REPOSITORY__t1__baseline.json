@@ -1,0 +1,60 @@
+{
+  "compare": "stage1-compare1-A-vs-E",
+  "case_id": "BATCH-60-REPOSITORY",
+  "trial": 1,
+  "arm": "baseline",
+  "arm_label": "A",
+  "revision": "arm-A@64d0950:1e599a67151d",
+  "arm_tree_sha256": "1e599a67151d03f2b92bf27b67c75d54f49d401e2b3753129e2c618ecd4aada9",
+  "prompt_sha256": "48d7b8f06ef789313e2730d4f23a21d74e6209446786f02bc5f5b88be6682840",
+  "session_id": "147c6411-e4f0-4933-8dc4-0915e8d72fe6",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [],
+  "tool_errors": [],
+  "java_skill_listed": false,
+  "skill_invoked": false,
+  "tool_uses": [],
+  "response": "**いいえ、そのままでは再開できません。** Spring Boot 4(Spring Batch 6)では、通常の `spring-boot-starter-batch` だけだとジョブリポジトリがDBに永続化されません。\n\n## 理由\n\n- Boot 4 の `spring-boot-starter-batch` は、デフォルトで **インメモリの `ResourcelessJobRepository`** を使います。\n- `DataSource` Beanがあっても、JDBCのジョブリポジトリは自動構成されません。\n- そのため、JobInstance・JobExecution・StepExecution・ExecutionContext が `BATCH_*` テーブルに書かれません。プロセスが落ちると実行状態が消え、同じパラメータで起動しても前回のJobInstanceの続きにはなりません。\n- 既存の `BATCH_*` テーブルがあっても参照されません。エラーにもならないので気づきにくい点に注意してください。\n\n## Boot 3と同じ動きにするには\n\n1. **スターターを替える**\n   ```xml\n   <dependency>\n     <groupId>org.springframework.boot</groupId>\n     <artifactId>spring-boot-starter-batch-jdbc</artifactId>\n   </dependency>\n   ```\n   これで既存の `DataSource` を使うJDBCのJobRepositoryが自動構成されます。`spring.batch.jdbc.*` 系のプロパティ(`initialize-schema`、`table-prefix` など)もこちらのモジュール側で有効になります。\n\n2. **`@EnableBatchProcessing` を自分で付けている場合**\n   Boot 3と同じく、Bootの自動構成は引っ込みます。Batch 6では `@EnableBatchProcessing` 単体だとResourceless構成になるため、`@EnableJdbcJobRepository`(`dataSource`、`transactionManager`、`tablePrefix` などを指定)を併用してください。\n\n3. **メタデータのスキーマを確認する**\n   Batch 5から6でメタデータスキーマに変更があるため、Spring Batch 6の移行ガイドにあるDB別の migration スクリプトを既存の `BATCH_*` テーブルに当ててください。\n\n## 異常終了後の再開について(Boot 3と同じ注意点)\n\n- `kill` やOOMなどで落ちた場合、JobExecution/StepExecution は **`STARTED` のまま**残ります。この状態ではリスタートが拒否されます。\n- 再起動の前に、ステータスを `FAILED` にして `END_TIME` を設定する必要があります。手動のSQLで直すか、Batch 6のJobOperatorにある復旧用API(`recover`)を使ってください。お使いのバージョンのJavadocで確認してください。\n- 同じJobInstanceとして再開するには、**identifyingなJobParametersが前回とまったく同じ**であることが必要です。`RunIdIncrementer` などで毎回パラメータを変えていると、新しいJobInstanceになります。\n- 途中から再開できるかどうかは、Reader/Writerが `ExecutionContext` に位置を保存しているか(`saveState=true`)にも依存します。\n\n## 移行後の確認\n\n異常終了させて再実行し、次の2点を確かめるのが確実です。\n\n- `BATCH_JOB_EXECUTION` に同じ `JOB_INSTANCE_ID` の新しい実行が追加されること\n- `BATCH_STEP_EXECUTION_CONTEXT` の続きから処理が始まること\n\nコードを見せていただければ、依存関係や設定クラスが上のどのケースに当たるか確認します。",
+  "failure": null,
+  "tokens": 12033,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 5888,
+    "cache_read_input_tokens": 3845,
+    "output_tokens": 2298,
+    "output_tokens_details": {
+      "thinking_tokens": 1065
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 5888,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2298,
+        "cache_read_input_tokens": 3845,
+        "cache_creation_input_tokens": 5888,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 5888
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 23397,
+  "wall_ms": 23853,
+  "cost": 0.09384100000000001,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

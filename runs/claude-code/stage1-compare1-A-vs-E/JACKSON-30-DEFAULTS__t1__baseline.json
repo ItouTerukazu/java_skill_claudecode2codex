@@ -1,0 +1,60 @@
+{
+  "compare": "stage1-compare1-A-vs-E",
+  "case_id": "JACKSON-30-DEFAULTS",
+  "trial": 1,
+  "arm": "baseline",
+  "arm_label": "A",
+  "revision": "arm-A@64d0950:1e599a67151d",
+  "arm_tree_sha256": "1e599a67151d03f2b92bf27b67c75d54f49d401e2b3753129e2c618ecd4aada9",
+  "prompt_sha256": "6bfd526cb0e45f0101d216f31ce3ce27fd10b2f4e3c072995597eb8246cbc538",
+  "session_id": "19efb4f5-691b-4256-b0cd-91cbfe103cff",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [],
+  "tool_errors": [],
+  "java_skill_listed": false,
+  "skill_invoked": false,
+  "tool_uses": [],
+  "response": "# Jackson 2.18.3 → 3.0.0：素の mapper の既定値\n\n| 項目 | `DeserializationFeature` | 2.18.3 | 3.0.0 |\n|---|---|---|---|\n| 未知属性 | `FAIL_ON_UNKNOWN_PROPERTIES` | `true`（例外） | `true`（**変更なし**） |\n| primitive への `null` | `FAIL_ON_NULL_FOR_PRIMITIVES` | `false`（`0` / `false` に変換） | **`true`（例外）** |\n| 末尾トークン | `FAIL_ON_TRAILING_TOKENS` | `false`（無視） | **`true`（例外）** |\n\n## 挙動の違い\n\n- **未知属性**：2.x と 3.0 のどちらでも `UnrecognizedPropertyException` になります。Spring Boot などは自前の設定で無効化していますが、素の mapper では有効のままです。\n- **primitive null**：`{\"age\": null}` を `int age` に読み込むと、2.x では `0` が入ります。3.0 では `MismatchedInputException` になります。\n  - 対象は**明示的な `null`** だけです。プロパティ自体が無いときは、3.0 でもそのまま既定値になります。\n- **末尾トークン**：`{\"a\":1} {\"b\":2}` や `{\"a\":1} xyz` のような入力は、2.x では最初の値だけを読んで残りを黙って捨てます。3.0 では `MismatchedInputException` になります。\n\n## 2.x と同じ挙動に戻す場合\n\n```java\nimport tools.jackson.databind.DeserializationFeature;\nimport tools.jackson.databind.json.JsonMapper;\n\nJsonMapper mapper = JsonMapper.builder()\n    .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)\n    .disable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)\n    // .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES) // 未知属性も許可したい場合だけ\n    .build();\n```\n\n## 移行時の注意\n\n- **パッケージ**：`com.fasterxml.jackson.databind` は `tools.jackson.databind` に変わります。アノテーションは `com.fasterxml.jackson.annotation` のままです。\n- **mapper はイミュータブル**：3.0 では生成後に `configure()` で設定を変えられません。`builder()` で設定するか、`rebuild()` で作り直します。\n- **例外**：`JacksonException` が `RuntimeException` 系（非チェック例外）になりました。\n- **他の既定値変更**：3.0 では次の既定値も変わっています。シリアライズ結果の差分も確認してください。\n  - `WRITE_DATES_AS_TIMESTAMPS`：`true` → `false`\n  - `SORT_PROPERTIES_ALPHABETICALLY`：`false` → `true`\n\n上の内容は 3.0 のリリースノート（JSTEP-2）に基づく記憶で、この環境で実際に動かして確かめたものではありません。確実にするには、各 mapper で `mapper.isEnabled(DeserializationFeature.XXX)` を出力して比べてください。",
+  "failure": null,
+  "tokens": 12065,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 5871,
+    "cache_read_input_tokens": 3845,
+    "output_tokens": 2347,
+    "output_tokens_details": {
+      "thinking_tokens": 1212
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 5871,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2347,
+        "cache_read_input_tokens": 3845,
+        "cache_creation_input_tokens": 5871,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 5871
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 20027,
+  "wall_ms": 20500,
+  "cost": 0.094685,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}

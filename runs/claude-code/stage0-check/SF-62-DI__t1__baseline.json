@@ -1,0 +1,100 @@
+{
+  "compare": "stage1-compare2-E-vs-D",
+  "case_id": "SF-62-DI",
+  "trial": 1,
+  "arm": "baseline",
+  "arm_label": "E",
+  "revision": "arm-E@64d0950:c89e2e510323",
+  "arm_tree_sha256": "c89e2e510323b10ca1c6ebfd708b5c1ae7204060a08cdd891e65e4a4dc6211ce",
+  "prompt_sha256": "70e0bccfd2e1772c3ddd5282ef3796bf8557852ac77cc962156b6cbc1ad7f6ab",
+  "session_id": "38886caa-f9cd-4bd3-86f5-65ff6d29e34f",
+  "model_reported": "claude-opus-5-5",
+  "claude_code_version": "2.1.345",
+  "plugins": [
+    "java-implementation"
+  ],
+  "tool_errors": [],
+  "java_skill_listed": true,
+  "skill_invoked": true,
+  "tool_uses": [
+    {
+      "name": "Skill",
+      "input": {
+        "skill": "java-implementation:java-implementation",
+        "args": "Spring 6.1→6.2、同型2beanで名前一致とPriorityが競合。Primaryなし。"
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\README.md"
+      }
+    },
+    {
+      "name": "Grep",
+      "input": {
+        "pattern": "SF-62-DI",
+        "path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\spring-framework.md",
+        "output_mode": "content",
+        "-A": 25
+      }
+    },
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "~\\AppData\\Local\\Temp\\jeval-claude-code\\arms\\E\\java-implementation\\skills\\java-implementation\\references\\implementation-deltas\\spring-framework.md",
+        "offset": 20,
+        "limit": 1,
+        "allow_large": true
+      }
+    },
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/*.{java,kt,xml,gradle,kts}"
+      }
+    }
+  ],
+  "response": "コードがないので、Spring 6.2のDI差分（SF-62-DI）の資料から結論をまとめます。作業ディレクトリにJava/ビルドファイルがないため、この回答の内容は**未実行**です。\n\n## 結論\n6.1→6.2で、同じ型のbeanが2つあるときの選び方の**優先順位が変わりました**。`@Primary`がない場合、選ばれるbeanが入れ替わることがあります。\n\n| 版 | `DefaultListableBeanFactory.determineAutowireCandidate`の順序 |\n|---|---|\n| 6.1.0 | primary → **最高`@Priority`** → 依存名一致 |\n| 6.2.0 | primary → **依存名 / qualifier由来の候補名一致** → `@Priority` |\n\nつまり次のような構成では、6.1は`highPrio`、6.2は`backup`が注入されます。\n\n```java\n@Priority(1) @Component(\"highPrio\") class A implements Svc {}\n@Priority(9) @Component(\"backup\")  class B implements Svc {}\n\n@Component class Client {\n    Client(Svc backup) { ... }   // 引数名 = bean名\n}\n```\n\n範囲の注意:\n- 変わったのは「候補が1つに絞れないときの単一注入」だけです。`List<Svc>`などの集合注入の並び順は別の話です。\n- 名前一致の判定には、コンストラクタ/メソッド引数名なら`-parameters`でのコンパイルが必要です（6.1でLocalVariableTable推定は削除済み）。フィールド注入ならフィールド名を使います。\n- 判定に効くのはbeanクラスに付けた`jakarta.annotation.Priority`です。`@Order`は単一候補の選択には使われません。\n\n## 対処（推奨順）\n1. **注入側を`@Qualifier(\"highPrio\")`で明示する**（推奨）。名前とPriorityのどちらが優先されるかに依存しなくなり、6.1でも6.2でも同じ結果になります。\n2. 6.1の結果をコンテナ全体の既定にしたいなら、優先したいbeanに`@Primary`を付けます（6.2でもprimaryは名前一致より先に判定されます）。または、もう一方に6.2で追加された`@Fallback`を付けます。\n3. 6.2の「名前一致が勝つ」動作が本来の意図なら、変更は不要です。ただし、引数名を変えるだけで注入先が変わる状態になるので、方法1で明示しておくほうが安全です。\n\n## 回帰テスト（6.1/6.2の両方で実行して結果を比べる）\n```java\nclass AutowireOrderTest {\n    @Test void injectedBeanId() {\n        try (var ctx = new AnnotationConfigApplicationContext(A.class, B.class, Client.class)) {\n            Client c = ctx.getBean(Client.class);\n            assertSame(ctx.getBean(\"highPrio\"), c.svc);   // 期待値は業務上の意図で決める\n        }\n    }\n}\n```\n次の点を変えて、実際に注入されたbeanのIDを確認してください。\n- `@Primary`の有無\n- 実際に効いているQualifierと引数名\n- `-parameters`の有無\n\n**未確認の点:** 実際のプロジェクト（使っているSpringのパッチ版、Bootの有無、`-parameters`の設定、注入箇所の数）はまだ見ていません。コードの場所を教えてもらえれば、競合している注入箇所を洗い出し、修正とテスト実行まで行います。\n\n**根拠:** [6.2 Release Notes](https://github.com/spring-projects/spring-framework/wiki/Spring-Framework-6.2-Release-Notes/bdee2b91e80c84afd34c5b8df6e8ad639b1e626d)、`DefaultListableBeanFactory`の[v6.1.0](https://github.com/spring-projects/spring-framework/blob/v6.1.0/spring-beans/src/main/java/org/springframework/beans/factory/support/DefaultListableBeanFactory.java)と[v6.2.0](https://github.com/spring-projects/spring-framework/blob/v6.2.0/spring-beans/src/main/java/org/springframework/beans/factory/support/DefaultListableBeanFactory.java)の比較",
+  "failure": null,
+  "tokens": 82746,
+  "usage": {
+    "input_tokens": 14,
+    "cache_creation_input_tokens": 11396,
+    "cache_read_input_tokens": 68503,
+    "output_tokens": 2833,
+    "output_tokens_details": {
+      "thinking_tokens": 697
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 11396,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2060,
+        "cache_read_input_tokens": 15101,
+        "cache_creation_input_tokens": 140,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 140
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "duration_ms": 29579,
+  "wall_ms": 30159,
+  "cost": 0.1615846,
+  "cost_unit": "USD",
+  "stderr_tail": ""
+}
